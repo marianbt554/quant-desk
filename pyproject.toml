@@ -27,6 +27,17 @@ dev = [
     "ruff>=0.6",
 ]
 
+# Optional Rust kernels (needs a Rust toolchain to build): `uv sync --group native`.
+# A uv dependency group, not an extra, on purpose: an extra would be written into the
+# package metadata as `Requires-Dist: quantdesk-native`, which pip resolves by name from
+# PyPI, where this package is not published. pip users run `pip install ./native`.
+# Without the kernels, the same code runs on the pure-Python reference implementation.
+[dependency-groups]
+native = ["quantdesk-native"]
+
+[tool.uv.sources]
+quantdesk-native = { path = "native" }
+
 [project.scripts]
 quantdesk = "quantdesk.cli:main"
 

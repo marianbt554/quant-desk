@@ -1,0 +1,30 @@
+[build-system]
+requires = ["maturin>=1.7,<2"]
+build-backend = "maturin"
+
+[project]
+name = "quantdesk-native"
+version = "0.1.0"
+description = "Optional Rust kernels for quantdesk (hourly simulation, block bootstrap)."
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = ["numpy>=1.26"]
+
+[tool.maturin]
+python-source = "python"
+module-name = "quantdesk_native._core"
+features = ["pyo3/extension-module"]
+
+# Rebuild the extension whenever the Rust code changes. uv decides whether a path
+# dependency needs rebuilding from these files; by default it watches only
+# pyproject.toml, setup.py and setup.cfg, so an edit to a .rs file would otherwise keep
+# the old compiled extension (and its tests would check the old binary).
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "Cargo.toml" },
+    { file = "Cargo.lock" },
+    { file = "rust-toolchain.toml" },
+    { file = "core/Cargo.toml" },
+    { file = "**/*.rs" },
+]

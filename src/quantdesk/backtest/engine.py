@@ -15,6 +15,12 @@ Timeline for each UTC day D:
 
 There is no fractional-day lookahead anywhere: the rule sees day D's bar only after D
 has closed, and its orders execute on later bars.
+
+This module is the reference implementation. `native_engine.py` runs the hourly loop
+in Rust when the optional extension is installed; the daily rule, the tax model and
+the liquidation below stay here and are shared by both. `Backtester(...,
+implementation="python")` forces this code; the equivalence tests check that both give
+identical results.
 """
 
 from __future__ import annotations
@@ -24,6 +30,7 @@ from dataclasses import dataclass, field
 
 import pandas as pd
 
+from quantdesk._native import Implementation, resolve
 from quantdesk.backtest.costs import CostModel
 from quantdesk.backtest.tax import NO_TAX, GermanPrivateSaleTax, LotBook, Realisation
 from quantdesk.data.bars import to_daily
@@ -84,10 +91,29 @@ class _Pos:
     took_profit: bool = False
 
 
+def select_window(
+    hourly: dict[str, pd.DataFrame], syms: tuple[str, ...], end: pd.Timestamp | None
+) -> dict[str, pd.DataFrame]:
+    """The rule's symbols, cut off after `end` (inclusive, end of day UTC)."""
+    missing = [s for s in syms if s not in hourly]
+    if missing:
+        raise KeyError(f"no data for {missing}")
+    if end is not None:
+        cutoff = end + pd.Timedelta(days=1)
+        return {s: hourly[s].loc[hourly[s].index < cutoff] for s in syms}
+    return {s: hourly[s] for s in syms}
+
+
 class Backtester:
-    def __init__(self, strategy: Strategy, config: EngineConfig | None = None) -> None:
+    def __init__(
+        self,
+        strategy: Strategy,
+        config: EngineConfig | None = None,
+        implementation: Implementation = "auto",
+    ) -> None:
         self.strategy = strategy
         self.cfg = config or EngineConfig()
+        self.implementation = implementation
 
     def run(
         self,
@@ -99,14 +125,22 @@ class Backtester:
 
         Bars before `start` are used only to warm up indicators.
         """
+        native = resolve(self.implementation)
+        if native is not None:
+            from quantdesk.backtest.native_engine import run_native
+
+            return run_native(native, self.strategy, self.cfg, hourly, start, end)
+        return self._run_python(hourly, start, end)
+
+    def _run_python(
+        self,
+        hourly: dict[str, pd.DataFrame],
+        start: pd.Timestamp,
+        end: pd.Timestamp | None,
+    ) -> BacktestResult:
         strat, cfg = self.strategy, self.cfg
         syms = strat.symbols
-        missing = [s for s in syms if s not in hourly]
-        if missing:
-            raise KeyError(f"no data for {missing}")
-        if end is not None:
-            cutoff = end + pd.Timedelta(days=1)
-            hourly = {s: hourly[s].loc[hourly[s].index < cutoff] for s in syms}
+        hourly = select_window(hourly, syms, end)
 
         daily = {s: to_daily(hourly[s]) for s in syms}
         ind = {s: strat.indicators(daily[s]) for s in syms}
@@ -298,41 +332,85 @@ class Backtester:
                 pending = decisions
                 pending_time = day + pd.Timedelta(days=1, hours=cfg.exec_delay_hours)
 
-        # hypothetical liquidation at the final close, after fees, slippage and tax
-        final_day = days[-1]
-        liq_cash = cash + reserve
-        liq_reals: list[Realisation] = []
-        for s in syms:
-            b = pos[s].book
-            if b.qty > 0:
-                px = costs.sell_price(last_px[s])
-                gross = b.qty * px
-                fee = costs.fee(gross)
-                clone = LotBook(s)
-                for lot in b.lots:
-                    clone.buy(lot.qty, lot.unit_cost, lot.acquired)
-                liq_reals.extend(clone.sell(b.qty, (gross - fee) / b.qty, final_day))
-                liq_cash += gross - fee
-        if settled is not None and settled[0] == final_day:
-            # The run ends on 31 December, after that year's tax was settled. Recompute
-            # the year with the liquidation included and charge only the difference, so
-            # the year's exemption limit is applied once, not twice.
-            _, settled_reals, carry_in = settled
-            total, _ = cfg.tax.tax_for_year(final_day.year, settled_reals + liq_reals, carry_in)
-            due = total - settled_due
-        else:
-            due, _ = cfg.tax.tax_for_year(final_day.year, year_reals + liq_reals, carry)
-        liq_value = liq_cash - due
-
-        equity_s = pd.Series(eq_rows, name="equity").sort_index()
-        return BacktestResult(
-            equity=equity_s,
-            exposure=pd.Series(exp_rows, name="exposure").sort_index(),
-            fills=fills,
-            realisations=reals,
-            fees_paid=fees,
-            tax_paid=tax_paid,
+        return finish(
+            cfg,
+            books={s: pos[s].book for s in syms},
+            last_px=last_px,
+            final_day=days[-1],
+            cash=cash,
             reserve=reserve,
-            liquidation_value_after_tax=liq_value if math.isfinite(liq_value) else float("nan"),
+            settled=settled,
+            settled_due=settled_due,
+            year_reals=year_reals,
+            carry=carry,
+            eq_rows=eq_rows,
+            exp_rows=exp_rows,
+            fills=fills,
+            reals=reals,
+            fees=fees,
+            tax_paid=tax_paid,
             min_cash=min_cash,
         )
+
+
+def finish(
+    cfg: EngineConfig,
+    *,
+    books: dict[str, LotBook],
+    last_px: dict[str, float],
+    final_day: pd.Timestamp,
+    cash: float,
+    reserve: float,
+    settled: tuple[pd.Timestamp, list[Realisation], float] | None,
+    settled_due: float,
+    year_reals: list[Realisation],
+    carry: float,
+    eq_rows: dict[pd.Timestamp, float],
+    exp_rows: dict[pd.Timestamp, float],
+    fills: list[Fill],
+    reals: list[Realisation],
+    fees: float,
+    tax_paid: float,
+    min_cash: float,
+) -> BacktestResult:
+    """Hypothetical liquidation at the final close, after fees, slippage and tax.
+
+    Shared by the Python and the Rust engine, so the after-tax value is computed by one
+    piece of code whichever loop produced the state.
+    """
+    costs = cfg.costs
+    liq_cash = cash + reserve
+    liq_reals: list[Realisation] = []
+    for s, b in books.items():
+        if b.qty > 0:
+            px = costs.sell_price(last_px[s])
+            gross = b.qty * px
+            fee = costs.fee(gross)
+            clone = LotBook(s)
+            for lot in b.lots:
+                clone.buy(lot.qty, lot.unit_cost, lot.acquired)
+            liq_reals.extend(clone.sell(b.qty, (gross - fee) / b.qty, final_day))
+            liq_cash += gross - fee
+    if settled is not None and settled[0] == final_day:
+        # The run ends on 31 December, after that year's tax was settled. Recompute
+        # the year with the liquidation included and charge only the difference, so
+        # the year's exemption limit is applied once, not twice.
+        _, settled_reals, carry_in = settled
+        total, _ = cfg.tax.tax_for_year(final_day.year, settled_reals + liq_reals, carry_in)
+        due = total - settled_due
+    else:
+        due, _ = cfg.tax.tax_for_year(final_day.year, year_reals + liq_reals, carry)
+    liq_value = liq_cash - due
+
+    equity_s = pd.Series(eq_rows, name="equity").sort_index()
+    return BacktestResult(
+        equity=equity_s,
+        exposure=pd.Series(exp_rows, name="exposure").sort_index(),
+        fills=fills,
+        realisations=reals,
+        fees_paid=fees,
+        tax_paid=tax_paid,
+        reserve=reserve,
+        liquidation_value_after_tax=liq_value if math.isfinite(liq_value) else float("nan"),
+        min_cash=min_cash,
+    )

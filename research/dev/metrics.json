@@ -133,7 +133,7 @@
         "n_days": 1738
       },
       "after_tax_liquidation_cagr": 0.08189648335535238,
-      "deflated_sharpe": 0.9012249508365257,
+      "deflated_sharpe": 0.9012249508365259,
       "probabilistic_sharpe": 0.9273036745457802,
       "n_trades": 394,
       "n_stops": 73,
@@ -182,7 +182,7 @@
         "n_days": 1738
       },
       "after_tax_liquidation_cagr": 0.09080811786470533,
-      "deflated_sharpe": 0.8984652257038439,
+      "deflated_sharpe": 0.8984652257038441,
       "probabilistic_sharpe": 0.924858557181841,
       "n_trades": 305,
       "n_stops": 0,
@@ -231,7 +231,7 @@
         "n_days": 1738
       },
       "after_tax_liquidation_cagr": 0.07236760900555606,
-      "deflated_sharpe": 0.9099161158168526,
+      "deflated_sharpe": 0.9099161158168529,
       "probabilistic_sharpe": 0.9341886887156272,
       "n_trades": 401,
       "n_stops": 73,
@@ -280,7 +280,7 @@
         "n_days": 1738
       },
       "after_tax_liquidation_cagr": 0.09736474525688266,
-      "deflated_sharpe": 0.8538847792337629,
+      "deflated_sharpe": 0.8538847792337632,
       "probabilistic_sharpe": 0.8896003528738525,
       "n_trades": 722,
       "n_stops": 73,
@@ -326,7 +326,7 @@
         "n_days": 1738
       },
       "after_tax_liquidation_cagr": 0.08312334204844274,
-      "deflated_sharpe": 0.9048378232106782,
+      "deflated_sharpe": 0.9048378232106784,
       "probabilistic_sharpe": 0.9302220868742161,
       "n_trades": 185,
       "n_stops": 51,
@@ -372,7 +372,7 @@
         "n_days": 1738
       },
       "after_tax_liquidation_cagr": 0.08383829708466961,
-      "deflated_sharpe": 0.8912048813088733,
+      "deflated_sharpe": 0.8912048813088735,
       "probabilistic_sharpe": 0.9193391850615882,
       "n_trades": 277,
       "n_stops": 46,
@@ -421,7 +421,7 @@
         "n_days": 1738
       },
       "after_tax_liquidation_cagr": 0.0921895077461059,
-      "deflated_sharpe": 0.9205090066159217,
+      "deflated_sharpe": 0.9205090066159219,
       "probabilistic_sharpe": 0.9423601684685631,
       "n_trades": 401,
       "n_stops": 99,
