@@ -1,7 +1,7 @@
 """Optional Rust kernels, with the pure-Python code as the fallback and the reference.
 
 The kernels live in the separate `quantdesk-native` package (`native/`, built with
-maturin). Install them with `uv sync --extra native`; that needs a Rust toolchain.
+maturin). Install them with `uv sync --group native`; that needs a Rust toolchain.
 Without them everything still works, on the Python implementation the kernels are
 tested against.
 
@@ -44,7 +44,7 @@ def resolve(implementation: Implementation) -> ModuleType | None:
     if implementation == "native":
         if _module is None:
             raise ImportError(
-                "the Rust extension is not installed (uv sync --extra native)"
+                "the Rust extension is not installed (uv sync --group native)"
             ) from _IMPORT_ERROR
         return _module
     if implementation != "auto":

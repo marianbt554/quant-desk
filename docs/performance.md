@@ -67,8 +67,10 @@ operation order:
   CI runs the Rust path on 3.11 and 3.13 for this reason.
 - **NumPy's pairwise summation** behind `mean()` and `std()`: blocks of up to 128 values
   with eight interleaved accumulators, split in two recursively.
-- **`np.quantile`'s linear method**, including its virtual-index formula and the switch
-  of interpolation formula at a weight of 0.5.
+- **`np.quantile`'s linear method**: virtual index `(n - 1) * q`, NaN if any value is
+  NaN, and the switch of interpolation formula at a weight of 0.5. An algebraically
+  equal index formula, `n * q + (1 - q) - 1`, rounds differently for about a third of
+  series lengths, so the tests check every length from 31 to 399 days.
 - **Python's `min()` and `max()`** return the first argument on ties, which Rust's
   `f64::min` and `f64::max` do not promise.
 
@@ -80,7 +82,11 @@ switched off the second time (`NPY_DISABLE_CPU_FEATURES`), gives fees of
 1057.5043459508872 and 1057.5043459508888. So "bit-identical" means: same inputs, same
 machine, same library versions. CI's research job runs on whatever CPU GitHub assigns,
 which is why rerunning unchanged code there can still change the 15th or 16th digit of
-a committed result.
+a committed result. (On a different machine, NumPy 2.5 kept AVX-512 on despite that
+setting, so the measurement could not be repeated there; the drift itself is real, see
+the committed metrics.) The trial log therefore treats Sharpe ratios of the same spec
+that agree to 12 significant digits as one result, so such a rerun is not logged as a
+new trial.
 
 A tolerance would have been easier to reach, but it hides the kind of bug this lab
 exists to catch: an off-by-one-hour fill or a stop checked against the wrong bar can
@@ -91,29 +97,33 @@ Python one is right by definition, and the test says which number differs.
 
 `uv run python benchmarks/bench_native.py` (results in `benchmarks/results.json`).
 Synthetic data shaped like the development period, so it needs no network and never
-touches the holdout. Best of several runs; every timed pair is checked for identical
-results. Machine: 4-core Intel Xeon at 2.1 GHz (a cloud VM), Python 3.13, NumPy 2.5,
-pandas 3.1.
+touches the holdout. Both implementations get the same number of timed runs and the
+best one is kept; every timed pair is checked for identical results. Machine: 4-core
+Intel Xeon at 2.1 GHz (a cloud VM), Python 3.13, NumPy 2.5, pandas 3.1.
 
 | Task | Python | Rust | Speedup |
 | --- | --- | --- | --- |
-| Engine, one run of the primary trend rule | 1.02 s | 0.22 s | 4.7x |
-| Engine, one run of buy-and-hold | 0.61 s | 0.08 s | 8.0x |
-| Block bootstrap, 2,000 paths × 1,762 days | 1.45 s | 0.09 s | 16x |
-| Block bootstrap, 20,000 paths × 1,762 days | 15.6 s | 0.87 s | 18x |
-| **Full development study** (7 variants and all checks) | **18.4 s** | **3.2 s** | **5.7x** |
+| Engine, one run of the primary trend rule | 0.73 s | 0.17 s | 4.4x |
+| Engine, one run of buy-and-hold | 0.72 s | 0.08 s | 9.1x |
+| Block bootstrap, 2,000 paths × 1,762 days | 0.44 s | 0.09 s | 5.0x |
+| Block bootstrap, 20,000 paths × 1,762 days | 5.3 s | 0.62 s | 8.5x |
+| **Full development study** (7 variants and all checks) | **12.4 s** | **2.2 s** | **5.6x** |
 
 How to read it:
 
+- **The Python side is a fair baseline.** The reference builds each bootstrap index
+  path with vectorised NumPy (`_indices`), not a per-element Python loop. An earlier
+  version of this table timed the loop, which made the Rust bootstrap look 16 to 18
+  times faster; against the vectorised reference it is 5 to 8.5 times. The vectorised
+  path is tested to equal the plain loop exactly.
 - **The engine speedup is capped by the rule, by design.** Buy-and-hold barely calls
-  its rule and gains 8x; the trend rule's `decide()` and the pandas row it reads are
-  now most of its 0.22 s (0.20 s in `decide()` alone). The hourly loop itself, about
-  42,000 simulated hours, takes about 3 ms in Rust.
+  its rule and gains about 9x; the trend rule's `decide()` and the pandas row it reads
+  are most of its 0.17 s. The hourly loop itself, about 42,000 simulated hours, takes
+  a few milliseconds in Rust.
 - **The bootstrap number uses four threads.** Limited to one thread
-  (`RAYON_NUM_THREADS=1`), 20,000 paths take about 1.6 s, so about 9.5x. At four
-  threads about three quarters of the remaining 0.87 s is the NumPy random draws, kept
-  in Python for the reason above.
-- **Small absolute numbers.** A study that took 18 seconds was never a bottleneck by
+  (`RAYON_NUM_THREADS=1`), 20,000 paths take about 1.2 s, so about 4.4x. Much of the
+  remaining time is the NumPy random draws, kept in Python for the reason above.
+- **Small absolute numbers.** A study that takes 12 seconds was never a bottleneck by
   itself. What the speedup buys is the next set of tests: a CPCV/PBO grid over many
   variants and folds runs the engine hundreds of times, and the bootstrap tens of
   thousands of paths.
@@ -122,9 +132,16 @@ How to read it:
 
 ```bash
 uv sync --extra dev                    # pure Python, no Rust toolchain needed
-uv sync --extra dev --extra native     # also builds the Rust kernels (needs Rust)
+uv sync --extra dev --group native     # also builds the Rust kernels (needs Rust)
 QUANTDESK_NATIVE=0 uv run pytest       # force the Python reference for one run
+pip install ./native                   # the kernels without uv (needs Rust and maturin)
 ```
+
+The kernels are a uv dependency group, not a package extra. An extra would end up in
+the package metadata, and pip would then look for `quantdesk-native` on PyPI, where
+it is not published (and where anyone could publish a package of that name).
+`native/pyproject.toml` lists the Rust sources as uv cache keys, so editing a `.rs`
+file rebuilds the extension on the next `uv sync` instead of reusing the old binary.
 
 `Backtester(..., implementation=...)` and `block_bootstrap(..., implementation=...)`
 take `"auto"` (default: Rust if importable, else Python), `"python"` or `"native"`

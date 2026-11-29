@@ -46,11 +46,27 @@ def _draws(
 def stationary_bootstrap_indices(n: int, mean_block: float, rng: np.random.Generator) -> np.ndarray:
     """One path of indices of length n; block lengths are geometric with mean `mean_block`."""
     first, starts, jumps = _draws(n, mean_block, rng)
-    idx = np.empty(n, dtype=np.int64)
-    idx[0] = first
-    for t in range(1, n):
-        idx[t] = jumps[t] if starts[t] else (idx[t - 1] + 1) % n  # wrap around (circular)
-    return idx
+    return _indices(first, starts, jumps)
+
+
+def _indices(first: int, starts: np.ndarray, jumps: np.ndarray) -> np.ndarray:
+    """The index path for given draws, vectorised.
+
+    Same result as the plain loop
+        idx[0] = first
+        idx[t] = jumps[t] if starts[t] else (idx[t - 1] + 1) % n
+    (tested against it): a block begins at t = 0 and wherever `starts` is true, at
+    `first` or `jumps[t]`, and runs on one index at a time, wrapping around at n.
+    """
+    n = len(starts)
+    begins = starts.copy()
+    begins[0] = True
+    pos = np.flatnonzero(begins)
+    base = jumps[pos].astype(np.int64)
+    base[0] = first
+    block = np.cumsum(begins) - 1
+    out: np.ndarray = (base[block] + (np.arange(n) - pos[block])) % n
+    return out
 
 
 @dataclass(frozen=True)

@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from quantdesk.lab import bootstrap as bs
 from quantdesk.lab.bootstrap import block_bootstrap, stationary_bootstrap_indices
 from quantdesk.lab.metrics import performance, sharpe_ratio
 from quantdesk.lab.stats import (
@@ -104,3 +105,19 @@ def test_block_bootstrap_detects_clearly_better_strategy() -> None:
     strat = bench * 0.5 + 0.002
     s = block_bootstrap(strat, bench, n_paths=300)
     assert s.prob_sharpe_beats_benchmark > 0.95
+
+
+def test_vectorised_indices_match_the_plain_loop() -> None:
+    def loop(first: int, starts: np.ndarray, jumps: np.ndarray) -> np.ndarray:
+        n = len(starts)
+        idx = np.empty(n, dtype=np.int64)
+        idx[0] = first
+        for t in range(1, n):
+            idx[t] = jumps[t] if starts[t] else (idx[t - 1] + 1) % n
+        return idx
+
+    rng = np.random.default_rng(21)
+    for n in (1, 2, 3, 10, 365, 1762):
+        for mean_block in (1.0, 1.5, 7.0, 50.0):
+            first, starts, jumps = bs._draws(n, mean_block, rng)
+            assert np.array_equal(bs._indices(first, starts, jumps), loop(first, starts, jumps))

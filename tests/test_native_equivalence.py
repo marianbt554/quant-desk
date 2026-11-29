@@ -32,7 +32,7 @@ from quantdesk.strategy.trend import BuyAndHold, TrendFollowing, TrendSpec
 if not _native.available():
     if os.environ.get("QUANTDESK_REQUIRE_NATIVE") == "1":
         raise ImportError("QUANTDESK_REQUIRE_NATIVE=1 but quantdesk_native is not importable")
-    pytest.skip("Rust extension not installed (uv sync --extra native)", allow_module_level=True)
+    pytest.skip("Rust extension not installed (uv sync --group native)", allow_module_level=True)
 
 NATIVE: Any = _native.resolve("native")
 START = pd.Timestamp("2020-07-01", tz="UTC")
@@ -174,8 +174,76 @@ def test_path_statistics_match_bit_for_bit() -> None:
     for n in (5, 29, 30, 31, 127, 128, 129, 1000, 1913):
         r = rng.normal(0.001, 0.03, n)
         assert bs._path_stats(r, 365) == NATIVE.path_stats(r, 365)
+
     flat = np.zeros(40)
     assert bs._path_stats(flat, 365) == NATIVE.path_stats(flat, 365)
+
+
+def test_worst_month_quantile_matches_numpy_for_every_length() -> None:
+    # The 5% quantile's virtual index must be NumPy's (n - 1) * q. The earlier formula,
+    # n * q + (1 - q) - 1, differs in the last bit for about a third of lengths, none of
+    # which the other tests happened to use; 39 and 1,766 days (36 and 1,736 30-day
+    # windows) were among them.
+    rng = np.random.default_rng(14)
+    for n in [*range(31, 400), 1766]:
+        r = rng.normal(0.001, 0.03, n)
+        assert bs._path_stats(r, 365) == NATIVE.path_stats(r, 365), n
+
+
+@pytest.mark.filterwarnings("ignore:invalid value encountered:RuntimeWarning")
+def test_path_statistics_with_a_total_loss_day_match() -> None:
+    # a -100% day makes later 30-day ratios 0/0 = NaN; np.quantile then returns NaN
+    r = np.random.default_rng(15).normal(0.001, 0.02, 200)
+    r[-31] = -1.0
+    ref, fast = bs._path_stats(r, 365), NATIVE.path_stats(r, 365)
+    assert np.isnan(ref[3]) and np.isnan(fast[3])
+    assert ref[:3] == fast[:3] or all(
+        x == y or (np.isnan(x) and np.isnan(y)) for x, y in zip(ref[:3], fast[:3], strict=True)
+    )
+
+
+def test_bootstrap_accepts_a_fractional_periods_per_year() -> None:
+    idx = pd.date_range("2019-01-01", periods=300, freq="D", tz="UTC")
+    rng = np.random.default_rng(16)
+    s = pd.Series(rng.normal(0.001, 0.03, 300), idx)
+    b = pd.Series(rng.normal(0.001, 0.04, 300), idx)
+    kw: dict[str, Any] = {"n_paths": 100, "periods_per_year": 365.25}
+    ref = bs.block_bootstrap(s, b, implementation="python", **kw)
+    assert bs.block_bootstrap(s, b, implementation="native", **kw) == ref
+
+
+def test_engine_matches_reference_with_a_repeated_hour() -> None:
+    data = market(7, n_days=300)
+    btc = data["BTCUSDT"]
+    dup = btc.iloc[[24 * 200]].copy()
+    dup[["open", "high", "low", "close"]] *= 1.01  # a different row for the same hour
+    data["BTCUSDT"] = pd.concat([btc.iloc[: 24 * 200 + 1], dup, btc.iloc[24 * 200 + 1 :]])
+    both(STRATEGIES["churn"], TAXED, data)
+
+
+def test_native_rejects_fortran_ordered_arrays() -> None:
+    px = np.full((2, 48), 100.0)
+    px[1] *= 2
+    f = np.asfortranarray(px)
+    assert not f.flags.c_contiguous
+    present = np.ones((2, 48), dtype=np.bool_)
+    hours = np.arange(48, dtype=np.int64) * 3_600_000_000_000
+    kw: dict[str, Any] = dict(
+        initial_capital=1e4,
+        fee_rate=0.0,
+        slip=0.0,
+        stop_first=True,
+        take_profit_half_at_double=False,
+        rebalance_band=0.0,
+        compensated_sum=True,
+    )
+    with pytest.raises(ValueError, match="C-contiguous"):
+        NATIVE.Simulator(f, f, f, f, present, hours, **kw)
+    s = np.zeros(10)
+    starts = np.asfortranarray(np.zeros((3, 10), dtype=np.bool_))
+    jumps = np.asfortranarray(np.zeros((3, 10), dtype=np.int64))
+    with pytest.raises(ValueError, match="C-contiguous"):
+        NATIVE.bootstrap_path_stats(s, s, np.zeros(3, dtype=np.int64), starts, jumps, 365)
 
 
 def test_bootstrap_paths_match_bit_for_bit() -> None:

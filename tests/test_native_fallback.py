@@ -25,7 +25,7 @@ def test_missing_extension_falls_back_or_fails_loudly(
     monkeypatch.setattr(_native, "_module", None)
     assert not _native.available()
     assert _native.resolve("auto") is None  # silent fallback to the reference
-    with pytest.raises(ImportError, match="extra native"):
+    with pytest.raises(ImportError, match="group native"):
         _native.resolve("native")  # asked for Rust explicitly: never a silent fallback
     res = Backtester(BuyAndHold({"BTCUSDT": 1.0})).run(
         two_assets, start=pd.Timestamp("2020-02-01", tz="UTC")

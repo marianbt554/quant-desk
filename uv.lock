@@ -950,6 +950,8 @@ dev = [
     { name = "scipy-stubs", version = "1.17.1.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "scipy-stubs", version = "1.18.1.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
 ]
+
+[package.dev-dependencies]
 native = [
     { name = "quantdesk-native" },
 ]
@@ -963,12 +965,14 @@ requires-dist = [
     { name = "pandas-stubs", marker = "extra == 'dev'", specifier = ">=2.2" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },
     { name = "pytest-cov", marker = "extra == 'dev'", specifier = ">=5" },
-    { name = "quantdesk-native", marker = "extra == 'native'", directory = "native" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.6" },
     { name = "scipy", specifier = ">=1.11" },
     { name = "scipy-stubs", marker = "extra == 'dev'", specifier = ">=1.14" },
 ]
-provides-extras = ["dev", "native"]
+provides-extras = ["dev"]
+
+[package.metadata.requires-dev]
+native = [{ name = "quantdesk-native", directory = "native" }]
 
 [[package]]
 name = "quantdesk-native"

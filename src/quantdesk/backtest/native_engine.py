@@ -57,7 +57,11 @@ def run_native(
         raise ValueError("no bars in the requested window")
 
     # bars as (symbol, hour) arrays; `present` marks the hours a symbol has a bar
-    frames = [hourly[s][OHLC].astype(np.float64).reindex(master) for s in syms]
+    # a repeated hour keeps its last row, as the reference's per-hour dict does
+    frames = [
+        hourly[s][OHLC][~hourly[s].index.duplicated(keep="last")].astype(np.float64).reindex(master)
+        for s in syms
+    ]
     arrays = {c: np.ascontiguousarray(np.stack([f[c].to_numpy() for f in frames])) for c in OHLC}
     present = np.ascontiguousarray(np.stack([master.isin(hourly[s].index) for s in syms]))
     hour_ns = np.ascontiguousarray(master.as_unit("ns").asi8)

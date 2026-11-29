@@ -14,7 +14,7 @@ from quantdesk.data.bars import quality_report
 from quantdesk.data.binance import load_symbol, month_range, read_manifest, write_manifest
 from quantdesk.lab import report
 from quantdesk.lab.experiment import run_study
-from quantdesk.lab.splits import DEV, HOLDOUT, HoldoutLock, Period, truncate_to
+from quantdesk.lab.splits import DEV, HOLDOUT, HoldoutLock, HoldoutLockError, Period, truncate_to
 from quantdesk.lab.stress import DEV_CRASHES, HOLDOUT_CRASHES
 from quantdesk.lab.trial_log import TrialLog, spec_hash
 from quantdesk.lab.variants import PRIMARY, VARIANTS
@@ -99,6 +99,16 @@ def cmd_holdout(args: argparse.Namespace) -> int:
     current = TrendFollowing(PRIMARY).spec()
     if spec_hash(current) != spec_hash(frozen) or variant != PRIMARY.name:
         print("the primary rule in code differs from the frozen spec; refusing", file=sys.stderr)
+        return 2
+    try:
+        if not lock.check_rule_code():
+            print(
+                "note: this spec was frozen before rule-code hashes were recorded, so only "
+                "its parameters are checked here; check the rule's code in the git history",
+                file=sys.stderr,
+            )
+    except HoldoutLockError as e:
+        print(f"{e}; refusing", file=sys.stderr)
         return 2
     out = ROOT / "research" / "holdout"
     if correction is not None:

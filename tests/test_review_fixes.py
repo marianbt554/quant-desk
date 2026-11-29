@@ -258,3 +258,54 @@ def test_holdout_reads_the_first_result_format(tmp_path: Path) -> None:
     lock.freeze("r", {"a": 1}, "abc")
     lock.result_path.write_text(json.dumps({"commit": "76867dd", "metrics_file": "m"}))
     assert lock.runs() == [{"run": 1, "kind": "original", "commit": "76867dd", "metrics_file": "m"}]
+
+
+# PR 3 review: CPU-dependent last-digit drift is not a new trial
+def test_trial_log_ignores_last_digit_drift(tmp_path: Path) -> None:
+    log = TrialLog(tmp_path / "t.jsonl")
+    log.append("v", {"a": 1}, "dev", 0.6870981570741544, 0.036, 1738, {}, "x")
+    log.append("v", {"a": 1}, "dev", 0.6870981570741516, 0.036, 1738, {}, "y")
+    assert len(log.records()) == 1
+    log.append("v", {"a": 1}, "dev", 0.6871, 0.036, 1738, {}, "z")  # a real change
+    assert len(log.records()) == 2
+
+
+# PR 1 review, finding 12: the holdout guard checks the rule's code, not only its spec
+def test_rule_code_hash_ignores_comments_but_not_code(tmp_path: Path) -> None:
+    import sys
+
+    from quantdesk.lab.splits import rule_code_hash
+
+    pkg = tmp_path / "rulepkg"
+    pkg.mkdir()
+    (pkg / "__init__.py").write_text("")
+    src = '"""Doc."""\n\n\ndef f(x):\n    # a comment\n    return x * 2\n'
+    (pkg / "m.py").write_text(src)
+    sys.path.insert(0, str(tmp_path))
+    try:
+        h0 = rule_code_hash(["rulepkg.m"])
+        (pkg / "m.py").write_text(
+            src.replace("# a comment", "# reworded").replace('"""Doc."""', '"""New doc."""')
+        )
+        assert rule_code_hash(["rulepkg.m"]) == h0
+        (pkg / "m.py").write_text(src.replace("x * 2", "x * 3"))
+        assert rule_code_hash(["rulepkg.m"]) != h0
+    finally:
+        sys.path.remove(str(tmp_path))
+
+
+def test_holdout_refuses_a_changed_rule_code(tmp_path: Path) -> None:
+    lock = HoldoutLock(tmp_path)
+    lock.freeze("r", {"a": 1}, "abc", rule_code="aaaa")
+    assert lock.check_rule_code("aaaa") is True
+    with pytest.raises(HoldoutLockError, match="code changed"):
+        lock.check_rule_code("bbbb")
+
+
+def test_holdout_spec_frozen_before_code_hashes_is_reported_not_refused(tmp_path: Path) -> None:
+    lock = HoldoutLock(tmp_path)
+    lock.freeze("r", {"a": 1}, "abc")
+    payload = json.loads(lock.spec_path.read_text())
+    del payload["rule_code_hash"]
+    lock.spec_path.write_text(json.dumps(payload))
+    assert lock.check_rule_code("anything") is False

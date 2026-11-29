@@ -72,7 +72,7 @@ jobs:
           cargo clippy --workspace --all-targets --locked -- -D warnings
           cargo test -p quantdesk-core --locked
       - name: Build the extension and install (locked)
-        run: uv sync --frozen --extra dev --extra native
+        run: uv sync --frozen --extra dev --group native
       - name: Python tests on the Rust path
         env:
           QUANTDESK_REQUIRE_NATIVE: "1"

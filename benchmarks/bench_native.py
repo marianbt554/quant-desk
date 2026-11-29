@@ -4,7 +4,7 @@ Synthetic hourly data shaped like the development period (BTC and ETH, 2017-08-1
 2022-12-31, about 46,000 hourly bars each), so the benchmark needs no network and never
 touches the holdout. Every timed pair is also checked for identical results.
 
-    uv sync --extra dev --extra native
+    uv sync --extra dev --group native
     uv run python benchmarks/bench_native.py            # writes benchmarks/results.json
 """
 
@@ -36,6 +36,8 @@ from quantdesk.lab.variants import PRIMARY, VARIANTS
 from quantdesk.strategy.trend import BuyAndHold, TrendFollowing
 
 FIRST_DAY = pd.Timestamp("2017-08-17", tz="UTC")
+# The same number of timed runs for both implementations, best one kept.
+REPEATS = 3
 
 
 def hourly(n_days: int, vol_daily: float, seed: int, p0: float) -> pd.DataFrame:
@@ -69,7 +71,7 @@ def best_of(fn: Callable[[], Any], repeats: int) -> tuple[float, Any]:
 
 def main() -> int:
     if not _native.available():
-        print("the Rust extension is not installed: uv sync --extra native", file=sys.stderr)
+        print("the Rust extension is not installed: uv sync --group native", file=sys.stderr)
         return 1
     n_days = (DEV.end - FIRST_DAY).days + 1
     data = {
@@ -92,8 +94,8 @@ def main() -> int:
         def run(impl: _native.Implementation, s: Any = strat) -> Any:
             return Backtester(s, cfg, implementation=impl).run(data, start=start)
 
-        py, a = best_of(lambda: run("python"), 3)
-        rs, b = best_of(lambda: run("native"), 5)
+        py, a = best_of(lambda: run("python"), REPEATS)
+        rs, b = best_of(lambda: run("native"), REPEATS)
         same = a.fills == b.fills and a.equity.equals(b.equity)
         record(f"engine, one run: {strat.name}", py, rs, same)
 
@@ -106,8 +108,9 @@ def main() -> int:
         def boot(impl: _native.Implementation, n: int = n_paths) -> Any:
             return bs.block_bootstrap(s, b, n_paths=n, implementation=impl)
 
-        py, x = best_of(lambda: boot("python"), 1 if n_paths > 2_000 else 3)
-        rs, y = best_of(lambda: boot("native"), 5)
+        reps = 2 if n_paths > 2_000 else REPEATS
+        py, x = best_of(lambda: boot("python"), reps)
+        rs, y = best_of(lambda: boot("native"), reps)
         record(f"block bootstrap, {n_paths:,} paths x {len(idx):,} days", py, rs, x == y)
 
     def study(impl: str) -> Any:
@@ -117,8 +120,8 @@ def main() -> int:
                 data, DEV, VARIANTS, PRIMARY.name, DEV_CRASHES, TrialLog(Path(tmp) / "t"), "bench"
             )
 
-    py, ra = best_of(lambda: study("python"), 1)
-    rs, rb = best_of(lambda: study("native"), 3)
+    py, ra = best_of(lambda: study("python"), 2)
+    rs, rb = best_of(lambda: study("native"), 2)
     os.environ.pop("QUANTDESK_NATIVE")
     same = ra.equity.equals(rb.equity) and ra.bootstrap == rb.bootstrap
     record(f"full development study ({len(VARIANTS)} variants + checks)", py, rs, same)
