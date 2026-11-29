@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Secrets never live in files (see SECURITY.md)
+.env
+.env.*
+*.pem
+*.key
+secrets/
+
+# Market data cache (downloaded, verified by checksum, never committed)
+data/raw/
+data/cache/
+
+# Personal portfolio data belongs in the private repo, never here
+portfolio/
+ledger/
+*.private.*
