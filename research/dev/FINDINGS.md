@@ -43,7 +43,7 @@ Sharpe is zero or below. That is not strong enough evidence on 4.75 years of dat
   a day, against the planned 4% if stops had filled at their level. The 2% risk cap per
   trade is not a guarantee.
 - **Fat tails.** Daily returns have a skew of -1.4 and a kurtosis of 24 (normal is 3):
-  small gains most days, occasional sharp losses, mostly on stop and gap days.
+  small gains most days and occasional sharp losses.
 
 ## Data notes
 
