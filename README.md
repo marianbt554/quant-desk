@@ -62,7 +62,7 @@ baseline chosen with hindsight), it was about even in development and well behin
 holdout (6.2% a year against 14.2% for risk-matched BTC). Its small risk-adjusted edge in
 development did not survive out of sample.
 
-An independent code review later found six engine bugs and a reversed tax rule. They were
+An independent code review later found five engine bugs, five lab and CI bugs, and a reversed tax rule. They were
 fixed, and the same frozen rule was re-run on the holdout as a pre-registered *correction*,
 counted as a second run, not a new test. The numbers above are from the fixed code; the
 verdict did not change. Write-ups: [development](research/dev/FINDINGS.md),

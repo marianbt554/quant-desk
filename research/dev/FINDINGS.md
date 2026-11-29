@@ -4,8 +4,8 @@ Period evaluated: 2018-03-30 to 2022-12-31 (the first 225 days of data warm up t
 indicators). The tables are in [report.md](report.md), produced by CI at commit a20ddb8.
 This note is the human reading of them. No 2023+ data has been used.
 
-> **Corrected on 29 November 2026.** An independent review found six engine bugs and a
-> reversed tax rule (see [What changed in the correction](#what-changed-in-the-correction)).
+> **Corrected on 29 November 2026.** An independent review found five engine bugs, five lab
+> and CI bugs, and a reversed tax rule (see [What changed in the correction](#what-changed-in-the-correction)).
 > The numbers here are from the fixed code. The first version is in the git history at
 > commit 3b20899. The headline did not change; the explanation of *why* the rule cut
 > drawdowns did.
