@@ -11,6 +11,23 @@
     "beats_benchmark_risk_adjusted": false,
     "passed": false
   },
+  "beats_btc_eth_mix_risk_adjusted": false,
+  "risk_matched_baselines": [
+    {
+      "benchmark": "buy_and_hold_btc",
+      "weight": 0.27787196844525297,
+      "cagr": 0.14207115000655013,
+      "sharpe": 1.1004611687223074,
+      "max_drawdown": 0.1757967448357609
+    },
+    {
+      "benchmark": "buy_and_hold_btc_eth",
+      "weight": 0.26262349389742007,
+      "cagr": 0.10990307552747103,
+      "sharpe": 0.877533227555116,
+      "max_drawdown": 0.1860780927740845
+    }
+  ],
   "benchmarks": [
     {
       "name": "buy_and_hold_btc",
@@ -33,7 +50,8 @@
         "n_days": 1400
       },
       "after_tax_liquidation_cagr": 0.4925782540003749,
-      "deflated_sharpe": NaN,
+      "deflated_sharpe": null,
+      "probabilistic_sharpe": null,
       "n_trades": 1,
       "n_stops": 0,
       "fees_paid": 39.8406374501992,
@@ -64,7 +82,8 @@
         "n_days": 1400
       },
       "after_tax_liquidation_cagr": 0.361271167070939,
-      "deflated_sharpe": NaN,
+      "deflated_sharpe": null,
+      "probabilistic_sharpe": null,
       "n_trades": 2,
       "n_stops": 0,
       "fees_paid": 39.8406374501992,
@@ -100,74 +119,90 @@
         "rule": "TrendFollowing"
       },
       "perf": {
-        "total_return": 0.26046242646203943,
-        "cagr": 0.062208034692924796,
-        "ann_vol": 0.12823388301108524,
-        "sharpe": 0.5345893088375492,
-        "sortino": 0.8171770430650209,
-        "max_drawdown": 0.15623898271406234,
-        "calmar": 0.39815949651165866,
-        "worst_month": -0.09972999388001014,
-        "cvar_month_5pct": 0.05890022267649758,
-        "skew": 0.5179447813412792,
-        "kurtosis": 12.148553465814109,
+        "total_return": 0.25758060602263333,
+        "cagr": 0.06157434187112365,
+        "ann_vol": 0.12818154061120435,
+        "sharpe": 0.5301022876990785,
+        "sortino": 0.8093872950376173,
+        "max_drawdown": 0.15941435251134717,
+        "calmar": 0.38625343892257613,
+        "worst_month": -0.1000154774537072,
+        "cvar_month_5pct": 0.05904977905677386,
+        "skew": 0.5076211992609706,
+        "kurtosis": 12.226742421775404,
         "n_days": 1400
       },
-      "after_tax_liquidation_cagr": 0.06192742962369757,
-      "deflated_sharpe": 0.8077978528559889,
-      "n_trades": 447,
-      "n_stops": 75,
-      "fees_paid": 1837.5712129409008,
-      "tax_paid": 1123.3852915544778,
-      "avg_exposure": 0.21265698093945443,
-      "turnover": 9.940923278162012,
-      "min_cash": 5816.517213433323
+      "after_tax_liquidation_cagr": 0.061294095262121706,
+      "deflated_sharpe": 0.8128478615726324,
+      "probabilistic_sharpe": 0.851772008202209,
+      "n_trades": 436,
+      "n_stops": 71,
+      "fees_paid": 1799.7336619443342,
+      "tax_paid": 1131.0014663289867,
+      "avg_exposure": 0.21235582348151086,
+      "turnover": 9.741012121860107,
+      "min_cash": 5797.545714029754
     }
   ],
   "bootstrap": {
     "n_paths": 2000,
     "mean_block_days": 7.0,
-    "cagr_p05": -0.054859784428853954,
-    "cagr_p50": 0.05672108345267157,
-    "cagr_p95": 0.1916221904121572,
-    "sharpe_p05": -0.40812468211928576,
-    "sharpe_p50": 0.49597134884489735,
-    "sharpe_p95": 1.3885751163809061,
-    "max_dd_p50": 0.19600687238150177,
-    "max_dd_p95": 0.34914491967624584,
-    "worst_month_p05": -0.049321123876185105,
-    "prob_sharpe_beats_benchmark": 0.0615,
+    "cagr_p05": -0.055137650408135286,
+    "cagr_p50": 0.05613209050758727,
+    "cagr_p95": 0.19054459655684777,
+    "sharpe_p05": -0.40583562361560543,
+    "sharpe_p50": 0.49198328027648175,
+    "sharpe_p95": 1.377299963109449,
+    "max_dd_p50": 0.19666058165971478,
+    "max_dd_p95": 0.3493801324471558,
+    "worst_month_p05": -0.049329795200420995,
+    "prob_sharpe_beats_benchmark": 0.0625,
     "prob_cagr_beats_benchmark": 0.034,
-    "prob_loss": 0.2025
+    "prob_loss": 0.203
   },
   "crashes": [
     {
       "name": "Aug 2024 carry unwind",
-      "strategy_return": -0.021770071980104833,
+      "strategy_return": -0.021201952524703027,
       "benchmark_return": -0.1744491140110107,
-      "strategy_max_dd": 0.021770071980104833,
-      "benchmark_max_dd": 0.19114979795519016
+      "strategy_max_dd": 0.021201952524703027,
+      "benchmark_max_dd": 0.19114979795519016,
+      "start": "2024-07-29",
+      "end": "2024-08-07",
+      "clipped": false,
+      "baseline_return": -0.05059930453257233,
+      "baseline_max_dd": 0.056125944509781034
     },
     {
       "name": "Feb-Apr 2025 sell-off",
-      "strategy_return": -0.06874911333910894,
+      "strategy_return": -0.06874911333910849,
       "benchmark_return": -0.2536435308386925,
-      "strategy_max_dd": 0.07605764261483283,
-      "benchmark_max_dd": 0.2809527676693755
+      "strategy_max_dd": 0.0760576426148325,
+      "benchmark_max_dd": 0.2809527676693755,
+      "start": "2025-01-20",
+      "end": "2025-04-08",
+      "clipped": false,
+      "baseline_return": -0.07250086729470562,
+      "baseline_max_dd": 0.0821870148390994
     },
     {
       "name": "Oct 2025 liquidation cascade",
       "strategy_return": -0.045781422463902044,
       "benchmark_return": -0.14621429065349245,
       "strategy_max_dd": 0.045781422463902044,
-      "benchmark_max_dd": 0.14621429065349245
+      "benchmark_max_dd": 0.14621429065349245,
+      "start": "2025-10-06",
+      "end": "2025-10-17",
+      "clipped": false,
+      "baseline_return": -0.041987091359926065,
+      "baseline_max_dd": 0.041987091359926065
     }
   ],
   "gap_test": {
     "gap_day": "2026-08-21",
     "gap": 0.3,
-    "exposure_before_gap": 0.552897895850289,
-    "one_day_loss": 0.1377798730930968,
+    "exposure_before_gap": 0.5528978958502891,
+    "one_day_loss": 0.1377798730930967,
     "planned_max_loss_if_all_stops_fill": 0.04
   },
   "cost_sensitivity": [
@@ -175,33 +210,33 @@
       "fee_rate": 0.001,
       "slippage_bps": 5.0,
       "tax_rate": 0.3,
-      "cagr": 0.09668023588863273,
-      "sharpe": 0.778823339557708,
-      "after_tax_liquidation_cagr": 0.09659333536332126
+      "cagr": 0.09405181508099059,
+      "sharpe": 0.7610176192374705,
+      "after_tax_liquidation_cagr": 0.09396515624191015
     },
     {
       "fee_rate": 0.008,
       "slippage_bps": 20.0,
       "tax_rate": 0.3,
-      "cagr": 0.018532544111565796,
-      "sharpe": 0.20745503034060955,
-      "after_tax_liquidation_cagr": 0.017994520046043627
+      "cagr": 0.01876557306097193,
+      "sharpe": 0.20929556399780266,
+      "after_tax_liquidation_cagr": 0.018228020124155364
     },
     {
       "fee_rate": 0.004,
       "slippage_bps": 10.0,
       "tax_rate": 0.0,
-      "cagr": 0.0885848394484845,
-      "sharpe": 0.7451184654546382,
-      "after_tax_liquidation_cagr": 0.08829726637969126
+      "cagr": 0.08808046379494083,
+      "sharpe": 0.7418906827406754,
+      "after_tax_liquidation_cagr": 0.08779321979489985
     },
     {
       "fee_rate": 0.004,
       "slippage_bps": 10.0,
       "tax_rate": 0.45,
-      "cagr": 0.049130777732855124,
-      "sharpe": 0.4262969955996301,
-      "after_tax_liquidation_cagr": 0.04885362730196108
+      "cagr": 0.048429703788898104,
+      "sharpe": 0.42128553315420314,
+      "after_tax_liquidation_cagr": 0.048152927252696154
     }
   ],
   "data_quality": {

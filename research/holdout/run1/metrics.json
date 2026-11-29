@@ -1,0 +1,211 @@
+{
+  "period": "holdout",
+  "eval_start": "2023-01-01",
+  "eval_end": "2026-10-31",
+  "primary": "trend_ensemble_vt_stop",
+  "n_trials": 7,
+  "pass_bar": {
+    "positive_after_costs_and_tax": true,
+    "deflated_sharpe_clearly_positive": false,
+    "drawdown_within_limit": true,
+    "beats_benchmark_risk_adjusted": false,
+    "passed": false
+  },
+  "benchmarks": [
+    {
+      "name": "buy_and_hold_btc",
+      "spec": {
+        "rule": "BuyAndHold",
+        "BTCUSDT": 1.0
+      },
+      "perf": {
+        "total_return": 3.6701541026908897,
+        "cagr": 0.4945285255320948,
+        "ann_vol": 0.46129712661699807,
+        "sharpe": 1.1004611687223038,
+        "sortino": 1.7169514608614582,
+        "max_drawdown": 0.5297176591351063,
+        "calmar": 0.9335700198092955,
+        "worst_month": -0.32894696279823454,
+        "cvar_month_5pct": 0.2214167943288724,
+        "skew": 0.4392342604655821,
+        "kurtosis": 6.49038593007023,
+        "n_days": 1400
+      },
+      "after_tax_liquidation_cagr": 0.4925782540003749,
+      "deflated_sharpe": NaN,
+      "n_trades": 1,
+      "n_stops": 0,
+      "fees_paid": 39.8406374501992,
+      "tax_paid": 0.0,
+      "avg_exposure": 0.9992862241256245,
+      "turnover": 0.06404433851871609,
+      "min_cash": 0.0
+    },
+    {
+      "name": "buy_and_hold_btc_eth",
+      "spec": {
+        "rule": "BuyAndHold",
+        "BTCUSDT": 0.5,
+        "ETHUSDT": 0.5
+      },
+      "perf": {
+        "total_return": 2.28046538037984,
+        "cagr": 0.3630498667116271,
+        "ann_vol": 0.4880810117516434,
+        "sharpe": 0.8775332275551133,
+        "sortino": 1.3314988732784578,
+        "max_drawdown": 0.5755550904761391,
+        "calmar": 0.6307821314051572,
+        "worst_month": -0.3670289233235653,
+        "cvar_month_5pct": 0.2437448245278318,
+        "skew": 0.32618684109313223,
+        "kurtosis": 6.3372492725448994,
+        "n_days": 1400
+      },
+      "after_tax_liquidation_cagr": 0.361271167070939,
+      "deflated_sharpe": NaN,
+      "n_trades": 2,
+      "n_stops": 0,
+      "fees_paid": 39.8406374501992,
+      "tax_paid": 0.0,
+      "avg_exposure": 0.9992862241256245,
+      "turnover": 0.08394887152124719,
+      "min_cash": 0.0
+    }
+  ],
+  "variants": [
+    {
+      "name": "trend_ensemble_vt_stop",
+      "spec": {
+        "name": "trend_ensemble_vt_stop",
+        "symbols": [
+          "BTCUSDT",
+          "ETHUSDT"
+        ],
+        "lookbacks": [
+          20,
+          50,
+          100,
+          200
+        ],
+        "signal": "sma_ensemble",
+        "vol_target": 0.2,
+        "vol_window": 60,
+        "stop_atr_mult": 3.0,
+        "atr_window": 14,
+        "max_loss_per_trade": 0.02,
+        "rebalance_band": 0.05,
+        "take_profit_half_at_double": false,
+        "rule": "TrendFollowing"
+      },
+      "perf": {
+        "total_return": 0.26046242646203943,
+        "cagr": 0.062208034692924796,
+        "ann_vol": 0.12823388301108524,
+        "sharpe": 0.5345893088375492,
+        "sortino": 0.8171770430650209,
+        "max_drawdown": 0.15623898271406234,
+        "calmar": 0.39815949651165866,
+        "worst_month": -0.09972999388001014,
+        "cvar_month_5pct": 0.05890022267649758,
+        "skew": 0.5179447813412792,
+        "kurtosis": 12.148553465814109,
+        "n_days": 1400
+      },
+      "after_tax_liquidation_cagr": 0.06192742962369757,
+      "deflated_sharpe": 0.8077978528559889,
+      "n_trades": 447,
+      "n_stops": 75,
+      "fees_paid": 1837.5712129409008,
+      "tax_paid": 1123.3852915544778,
+      "avg_exposure": 0.21265698093945443,
+      "turnover": 9.940923278162012,
+      "min_cash": 5816.517213433323
+    }
+  ],
+  "bootstrap": {
+    "n_paths": 2000,
+    "mean_block_days": 7.0,
+    "cagr_p05": -0.054859784428853954,
+    "cagr_p50": 0.05672108345267157,
+    "cagr_p95": 0.1916221904121572,
+    "sharpe_p05": -0.40812468211928576,
+    "sharpe_p50": 0.49597134884489735,
+    "sharpe_p95": 1.3885751163809061,
+    "max_dd_p50": 0.19600687238150177,
+    "max_dd_p95": 0.34914491967624584,
+    "worst_month_p05": -0.049321123876185105,
+    "prob_sharpe_beats_benchmark": 0.0615,
+    "prob_cagr_beats_benchmark": 0.034,
+    "prob_loss": 0.2025
+  },
+  "crashes": [
+    {
+      "name": "Aug 2024 carry unwind",
+      "strategy_return": -0.021770071980104833,
+      "benchmark_return": -0.1744491140110107,
+      "strategy_max_dd": 0.021770071980104833,
+      "benchmark_max_dd": 0.19114979795519016
+    },
+    {
+      "name": "Feb-Apr 2025 sell-off",
+      "strategy_return": -0.06874911333910894,
+      "benchmark_return": -0.2536435308386925,
+      "strategy_max_dd": 0.07605764261483283,
+      "benchmark_max_dd": 0.2809527676693755
+    },
+    {
+      "name": "Oct 2025 liquidation cascade",
+      "strategy_return": -0.045781422463902044,
+      "benchmark_return": -0.14621429065349245,
+      "strategy_max_dd": 0.045781422463902044,
+      "benchmark_max_dd": 0.14621429065349245
+    }
+  ],
+  "gap_test": {
+    "gap_day": "2026-08-21",
+    "gap": 0.3,
+    "exposure_before_gap": 0.552897895850289,
+    "one_day_loss": 0.1377798730930968,
+    "planned_max_loss_if_all_stops_fill": 0.04
+  },
+  "cost_sensitivity": [
+    {
+      "fee_rate": 0.001,
+      "slippage_bps": 5.0,
+      "tax_rate": 0.3,
+      "cagr": 0.09668023588863273,
+      "sharpe": 0.778823339557708,
+      "after_tax_liquidation_cagr": 0.09659333536332126
+    },
+    {
+      "fee_rate": 0.008,
+      "slippage_bps": 20.0,
+      "tax_rate": 0.3,
+      "cagr": 0.018532544111565796,
+      "sharpe": 0.20745503034060955,
+      "after_tax_liquidation_cagr": 0.017994520046043627
+    },
+    {
+      "fee_rate": 0.004,
+      "slippage_bps": 10.0,
+      "tax_rate": 0.0,
+      "cagr": 0.0885848394484845,
+      "sharpe": 0.7451184654546382,
+      "after_tax_liquidation_cagr": 0.08829726637969126
+    },
+    {
+      "fee_rate": 0.004,
+      "slippage_bps": 10.0,
+      "tax_rate": 0.45,
+      "cagr": 0.049130777732855124,
+      "sharpe": 0.4262969955996301,
+      "after_tax_liquidation_cagr": 0.04885362730196108
+    }
+  ],
+  "data_quality": {
+    "BTCUSDT": "80581 bars 2017-08-17 to 2026-10-31; 170 missing hours, longest gap 32h",
+    "ETHUSDT": "80581 bars 2017-08-17 to 2026-10-31; 170 missing hours, longest gap 32h"
+  }
+}
