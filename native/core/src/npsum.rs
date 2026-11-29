@@ -62,12 +62,16 @@ pub fn std_ddof1(a: &[f64], scratch: &mut Vec<f64>) -> f64 {
 }
 
 /// `np.quantile(a, q)` with the default "linear" method. `a` is reordered in place.
+///
+/// NumPy returns NaN when any element is NaN, so this does too (sorting with
+/// `total_cmp` would otherwise put a negative NaN first and `f64::min` would skip it).
 pub fn quantile_linear(a: &mut [f64], q: f64) -> f64 {
     let n = a.len();
-    // _compute_virtual_index with alpha = beta = 1, in NumPy's operation order
-    const ALPHA: f64 = 1.0;
-    const BETA: f64 = 1.0;
-    let vi = n as f64 * q + (ALPHA + q * (1.0 - ALPHA - BETA)) - 1.0;
+    if a.iter().any(|x| x.is_nan()) {
+        return f64::NAN;
+    }
+    // NumPy's "linear" method (Hyndman and Fan type 7): virtual index (n - 1) * q
+    let vi = (n - 1) as f64 * q;
     if vi >= (n - 1) as f64 {
         return select(a, n - 1);
     }
@@ -118,6 +122,22 @@ mod tests {
         assert_eq!(quantile_linear(&mut v, 0.5), 3.0);
         let mut v = vec![2.0];
         assert_eq!(quantile_linear(&mut v, 0.05), 2.0);
+    }
+
+    #[test]
+    fn quantile_virtual_index_is_n_minus_one_times_q() {
+        // sqrt(2..11), q = 0.05: np.quantile gives 1.541348460451408. The earlier index
+        // formula, n * q + (1 - q) - 1, differs from (n - 1) * q in the last bit here
+        // and returned 1.5413484604514078.
+        let mut v: Vec<f64> = (0..9).map(|i| (f64::from(i) + 2.0).sqrt()).collect();
+        assert_eq!(quantile_linear(&mut v, 0.05), 1.541348460451408);
+    }
+
+    #[test]
+    fn quantile_of_data_with_nan_is_nan() {
+        // a NaN with the sign bit set, as x86 produces for 0 / 0: total_cmp sorts it first
+        let mut v = vec![1.0, -f64::NAN, 3.0, -1.0];
+        assert!(quantile_linear(&mut v, 0.05).is_nan());
     }
 
     #[test]

@@ -46,8 +46,8 @@ def bootstrap_path_stats(
     first: npt.NDArray[np.int64],
     starts: npt.NDArray[np.bool_],
     jumps: npt.NDArray[np.int64],
-    periods_per_year: int,
+    periods_per_year: float,
 ) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]: ...
 def path_stats(
-    r: npt.NDArray[np.float64], periods_per_year: int
+    r: npt.NDArray[np.float64], periods_per_year: float
 ) -> tuple[float, float, float, float]: ...

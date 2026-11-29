@@ -15,12 +15,18 @@ fn to_py(e: SimError) -> PyErr {
     }
 }
 
+/// The array's data in row-major order. Only C-contiguous arrays are accepted: rust-numpy's
+/// `as_slice` also accepts Fortran order, which the kernels would then misread, because
+/// they index (row, column) as `row * n_cols + column`.
 fn contiguous<'a, T: numpy::Element>(
     a: &'a PyReadonlyArray2<'_, T>,
     name: &str,
 ) -> PyResult<&'a [T]> {
-    a.as_slice()
-        .map_err(|_| PyValueError::new_err(format!("{name} must be C-contiguous")))
+    let err = || PyValueError::new_err(format!("{name} must be C-contiguous"));
+    if !a.is_c_contiguous() {
+        return Err(err());
+    }
+    a.as_slice().map_err(|_| err())
 }
 
 /// State of one position: (in_position, entry hour index or None, peak close, stop).
@@ -211,10 +217,13 @@ fn bootstrap_path_stats<'py>(
     first: PyReadonlyArray1<'py, i64>,
     starts: PyReadonlyArray2<'py, bool>,
     jumps: PyReadonlyArray2<'py, i64>,
-    periods_per_year: i64,
+    periods_per_year: f64,
 ) -> PyResult<(Bound<'py, PyArray2<f64>>, Bound<'py, PyArray2<f64>>)> {
-    let s = strategy.as_slice()?;
-    let b = benchmark.as_slice()?;
+    // Everything is copied into owned buffers before the GIL is released: a read-only
+    // borrow does not stop another Python thread from writing to the arrays meanwhile,
+    // which could break the index check below or put an invalid bool in `starts`.
+    let s = strategy.as_slice()?.to_vec();
+    let b = benchmark.as_slice()?.to_vec();
     let n = s.len();
     if b.len() != n || n == 0 {
         return Err(PyValueError::new_err(
@@ -225,13 +234,17 @@ fn bootstrap_path_stats<'py>(
     if starts.shape() != [n_paths, n] || jumps.shape() != [n_paths, n] {
         return Err(PyValueError::new_err("draws must have shape (n_paths, n)"));
     }
-    if periods_per_year <= 0 {
+    if !(periods_per_year.is_finite() && periods_per_year > 0.0) {
         return Err(PyValueError::new_err("periods_per_year must be positive"));
     }
-    let first = first.as_slice()?;
-    let starts = contiguous(&starts, "starts")?;
-    let jumps = contiguous(&jumps, "jumps")?;
-    if first.iter().chain(jumps).any(|&j| j < 0 || j as usize >= n) {
+    let first = first.as_slice()?.to_vec();
+    let starts = contiguous(&starts, "starts")?.to_vec();
+    let jumps = contiguous(&jumps, "jumps")?.to_vec();
+    if first
+        .iter()
+        .chain(&jumps)
+        .any(|&j| j < 0 || j as usize >= n)
+    {
         return Err(PyValueError::new_err("draws must be indices in [0, n)"));
     }
     let draws: Vec<Draws<'_>> = (0..n_paths)
@@ -241,7 +254,7 @@ fn bootstrap_path_stats<'py>(
             jumps: &jumps[i * n..(i + 1) * n],
         })
         .collect();
-    let rows = py.detach(|| bootstrap::run(s, b, &draws, periods_per_year));
+    let rows = py.detach(|| bootstrap::run(&s, &b, &draws, periods_per_year));
     let strat: Vec<Vec<f64>> = rows.iter().map(|(a, _)| a.to_vec()).collect();
     let bench: Vec<Vec<f64>> = rows.iter().map(|(_, b)| b.to_vec()).collect();
     let strat = if n_paths == 0 {
@@ -261,10 +274,10 @@ fn bootstrap_path_stats<'py>(
 #[pyfunction]
 fn path_stats(
     r: PyReadonlyArray1<'_, f64>,
-    periods_per_year: i64,
+    periods_per_year: f64,
 ) -> PyResult<(f64, f64, f64, f64)> {
     let r = r.as_slice()?;
-    if r.is_empty() || periods_per_year <= 0 {
+    if r.is_empty() || !(periods_per_year.is_finite() && periods_per_year > 0.0) {
         return Err(PyValueError::new_err(
             "need returns and a positive periods_per_year",
         ));

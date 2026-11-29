@@ -51,12 +51,12 @@ impl Scratch {
 }
 
 /// `_path_stats(r, ppy)`: (CAGR, Sharpe, max drawdown, 5% quantile of 30-day returns).
-pub fn path_stats(r: &[f64], ppy: i64) -> [f64; 4] {
+pub fn path_stats(r: &[f64], ppy: f64) -> [f64; 4] {
     let mut s = Scratch::new();
     path_stats_with(r, ppy, &mut s)
 }
 
-fn path_stats_with(r: &[f64], ppy: i64, s: &mut Scratch) -> [f64; 4] {
+fn path_stats_with(r: &[f64], ppy: f64, s: &mut Scratch) -> [f64; 4] {
     let n = r.len();
     s.eq.clear();
     let mut acc = 1.0;
@@ -65,13 +65,13 @@ fn path_stats_with(r: &[f64], ppy: i64, s: &mut Scratch) -> [f64; 4] {
         acc = if i == 0 { g } else { acc * g };
         s.eq.push(acc);
     }
-    let years = n as f64 / ppy as f64;
+    let years = n as f64 / ppy;
     let cagr = s.eq[n - 1].powf(1.0 / years) - 1.0;
     let sd = std_ddof1(r, &mut s.tmp);
     let sr = if sd == 0.0 {
         0.0
     } else {
-        mean(r) / sd * (ppy as f64).sqrt()
+        mean(r) / sd * ppy.sqrt()
     };
     let mut peak = f64::NEG_INFINITY;
     let mut worst = f64::INFINITY;
@@ -100,7 +100,7 @@ pub fn run(
     strategy: &[f64],
     benchmark: &[f64],
     draws: &[Draws<'_>],
-    ppy: i64,
+    ppy: f64,
 ) -> Vec<([f64; 4], [f64; 2])> {
     draws
         .par_iter()
@@ -143,7 +143,7 @@ mod tests {
     #[test]
     fn constant_returns_have_known_statistics() {
         let r = vec![0.001; 365];
-        let [cagr, sr, mdd, wm] = path_stats(&r, 365);
+        let [cagr, sr, mdd, wm] = path_stats(&r, 365.0);
         assert!((cagr - (1.001f64.powi(365) - 1.0)).abs() < 1e-12);
         assert!(sr.is_finite());
         assert_eq!(mdd, 0.0);
