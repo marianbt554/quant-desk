@@ -1,0 +1,13 @@
+# Default gitleaks rules, plus a few patterns specific to this project.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "telegram-bot-token"
+description = "Telegram bot token"
+regex = '''\b[0-9]{8,10}:[A-Za-z0-9_-]{35}\b'''
+
+[[rules]]
+id = "kraken-api-secret"
+description = "Kraken API private key (base64, 88 chars)"
+regex = '''(?i)kraken[^\n]{0,40}['"][A-Za-z0-9+/]{86}==['"]'''
