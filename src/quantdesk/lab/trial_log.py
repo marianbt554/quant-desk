@@ -1,0 +1,102 @@
+"""Append-only log of every variant ever tested.
+
+Why: if you try 50 variants and report the best, its Sharpe ratio is inflated by luck.
+The deflated Sharpe ratio corrects for that, but only if it knows how many variants were
+really tried. So every run of every variant is written here, including the bad ones,
+and the file is committed to git. Deleting lines from it would be cheating, and the git
+history would show it.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+
+def spec_hash(spec: Mapping[str, Any]) -> str:
+    """Stable short hash of a variant spec (key order does not matter)."""
+    blob = json.dumps(spec, sort_keys=True, separators=(",", ":"), default=str)
+    return hashlib.sha256(blob.encode()).hexdigest()[:16]
+
+
+@dataclass(frozen=True)
+class TrialRecord:
+    variant: str
+    spec_hash: str
+    period: str  # "dev" or "holdout"
+    sharpe_annual: float
+    sharpe_per_period: float
+    n_obs: int
+    metrics: dict[str, Any]
+    spec: dict[str, Any]
+    code_version: str
+    timestamp: str
+
+
+class TrialLog:
+    def __init__(self, path: Path) -> None:
+        self.path = path
+
+    def append(
+        self,
+        variant: str,
+        spec: Mapping[str, Any],
+        period: str,
+        sharpe_annual: float,
+        sharpe_per_period: float,
+        n_obs: int,
+        metrics: Mapping[str, Any],
+        code_version: str,
+    ) -> TrialRecord:
+        h = spec_hash(spec)
+        # An identical spec re-run with identical results is not a new trial. Compare
+        # with the *latest* record for this spec only: `distinct_trials` reads the latest,
+        # so after a code change and a revert, the reverted result must be appended again.
+        latest = next(
+            (r for r in reversed(self.records()) if (r.spec_hash, r.period) == (h, period)),
+            None,
+        )
+        if latest is not None and (latest.sharpe_annual, latest.n_obs) == (sharpe_annual, n_obs):
+            return latest
+        rec = TrialRecord(
+            variant=variant,
+            spec_hash=h,
+            period=period,
+            sharpe_annual=sharpe_annual,
+            sharpe_per_period=sharpe_per_period,
+            n_obs=n_obs,
+            metrics=dict(metrics),
+            spec=dict(spec),
+            code_version=code_version,
+            timestamp=datetime.now(UTC).isoformat(timespec="seconds"),
+        )
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with self.path.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(rec.__dict__, sort_keys=True, default=str) + "\n")
+        return rec
+
+    def records(self) -> list[TrialRecord]:
+        if not self.path.exists():
+            return []
+        out = []
+        for line in self.path.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                out.append(TrialRecord(**json.loads(line)))
+        return out
+
+    def distinct_trials(self, period: str = "dev") -> dict[str, float]:
+        """Per-period Sharpe of each distinct spec tested in `period` (latest run wins).
+
+        Re-running an identical spec on identical data is not a new trial; a changed
+        spec is, even if the variant name is reused.
+        """
+        out: dict[str, float] = {}
+        for r in self.records():
+            if r.period == period:
+                out[r.spec_hash] = r.sharpe_per_period
+        return out

@@ -1,0 +1,59 @@
+# Runs the development-period study (2017-08 to 2022-12) on real Binance data and
+# commits the report back to the branch, so every published number comes from code at
+# a known commit. Deterministic: re-running unchanged code on the same data changes
+# nothing and makes no commit. The holdout is NOT touched here (see holdout.yml).
+name: research-dev
+
+on:
+  push:
+    branches-ignore: [main]
+    paths:
+      - "src/**"
+      - "research/data_manifest.json"
+      - ".github/workflows/research.yml"
+      - "uv.lock"
+  workflow_dispatch:
+
+permissions:
+  contents: write # to commit the study's outputs back to this branch
+
+concurrency:
+  group: research-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  dev-study:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        # bash with pipefail: without it `study | tee` passes even when the study crashes,
+        # and a partial trial log would be committed
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: "3.12"
+      - run: uv sync --frozen
+      - name: Cache verified market data
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: data/raw
+          key: binance-1h-dev-v1
+      - name: Fetch and verify hourly bars
+        run: uv run quantdesk fetch --end 2022-12
+      - name: Run the development study
+        run: uv run quantdesk dev | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Commit results
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add research/dev research/trial_log.jsonl research/data_manifest.json
+          if git diff --cached --quiet; then
+            echo "results unchanged"
+          else
+            git commit -m "Development study results for ${GITHUB_SHA::7}"
+            git push
+          fi

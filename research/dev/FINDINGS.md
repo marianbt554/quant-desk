@@ -1,0 +1,118 @@
+# Development study: what the numbers say
+
+Period evaluated: 2018-03-30 to 2022-12-31 (the first 225 days of data warm up the
+indicators). The tables are in [report.md](report.md), produced by CI at commit a20ddb8.
+This note is the human reading of them. No 2023+ data has been used.
+
+> **Corrected on 29 November 2026.** An independent review found five engine bugs, five lab
+> and CI bugs, and a reversed tax rule (see [What changed in the correction](#what-changed-in-the-correction)).
+> The numbers here are from the fixed code. The first version is in the git history at
+> commit 3b20899. The headline did not change; the explanation of *why* the rule cut
+> drawdowns did.
+
+## Headline
+
+The primary rule (`trend_ensemble_vt_stop`) made 8.2% a year at a Sharpe ratio of 0.69 and
+a worst drawdown of 21%. Buy-and-hold BTC made 20.3% at 0.62 with a 77% drawdown, and the
+50/50 BTC/ETH mix, which holds the same two coins as the rule, made 24.1% at 0.68.
+
+It **fails the pre-registered pass bar** on one criterion: the deflated Sharpe ratio is
+0.90, below the 0.95 required. The probabilistic Sharpe ratio, which is the relevant test
+for a rule fixed before any result, is 0.93: roughly a 1-in-14 chance that its true Sharpe
+is zero or below. That is not strong evidence on 4.75 years of data.
+
+## Most of the drawdown cut came from holding less, not from timing
+
+The rule was in the market with only 11.5% of its capital on average. A rule that holds
+that little will always show a much smaller drawdown than a fully invested benchmark. The
+fair question is whether the timing added anything beyond holding less.
+
+To answer it, the report now includes a **risk-matched baseline**: a constant weight in
+the benchmark with the rest in cash, scaled to the rule's volatility.
+
+| | CAGR | Sharpe | Worst drawdown |
+| --- | --- | --- | --- |
+| Trend rule | 8.2% | 0.69 | 21.3% |
+| 17.6% BTC, rest cash | 7.3% | 0.62 | 19.9% |
+| 16.0% BTC/ETH mix, rest cash | 8.1% | 0.68 | 21.5% |
+
+Two caveats work in the baseline's favour: its weight is chosen with hindsight (from the
+whole period's volatility), and it is rebalanced daily at no cost. Even so, over the whole
+period the rule and the matched mix are practically the same. **In development, the
+timing added almost nothing beyond simply holding less.** The earlier version of this note
+credited the rule with the drawdown cut, and that was wrong.
+
+Where the timing did help is inside the sharpest crashes. Against the risk-matched BTC
+position, the rule lost less in every named window:
+
+| Window | Rule | Risk-matched BTC | BTC |
+| --- | --- | --- | --- |
+| 2018 bear market (from 29 March only) | -6.5% | -10.6% | -53.2% |
+| COVID crash | -3.1% | -7.7% | -43.4% |
+| May 2021 crash | -6.9% | -8.2% | -40.5% |
+| LUNA collapse | -1.1% | -5.3% | -27.7% |
+| Celsius / 3AC | -0.1% | -7.5% | -37.2% |
+| FTX collapse | -2.6% | -4.8% | -25.9% |
+
+The rule was often already out before these crashes. It gave that back in the recoveries,
+since its overall return matches the matched baseline. The 2018 row covers only
+29 March to 15 December, because the evaluated data starts on 29 March; BTC fell much
+further across the whole of 2018.
+
+## What held up
+
+- **Robustness across variants.** All seven variants land in a narrow band (Sharpe 0.57
+  to 0.75, CAGR 7.2% to 9.7%). Nothing depends on one lucky lookback. It also means none
+  is clearly better: the spread is within noise.
+- **Bootstrap.** Across 2,000 resampled histories the rule beats BTC on Sharpe in 58% of
+  paths, and loses money in 11%. That is a modest edge on risk-adjusted terms, not a
+  reliable one. The bootstrap resamples the rule's own returns, so it measures sampling
+  noise in this history, not how the rule would trade a different market.
+
+## What did not
+
+- **Return.** It beat BTC on CAGR in only 39% of bootstrap paths, and lost to the 50/50
+  mix by 16 points a year.
+- **Tax.** Without tax the same rule makes 12.4% a year at a Sharpe of 1.06. At a 30% rate
+  it makes 8.2% and 0.69, and at 45% only 6.1% and 0.50. Buy-and-hold pays almost nothing
+  because coins held over a year are tax-free.
+- **Fees.** Doubling fees and slippage cuts CAGR from 8.2% to 6.4%.
+- **Stops.** The stop barely helps: the no-stop variant has the same Sharpe with a deeper
+  drawdown (26% against 21%). 73 stop-outs paid fees and short-term tax each time.
+- **Gaps.** A 30% overnight gap on the day the rule was most invested (44%) loses 10.7%
+  in a day, against the planned 4% if stops had filled at their level. The 2% risk cap
+  per trade is not a guarantee.
+- **Fat tails.** Daily returns have a skew of -1.5 and a kurtosis of 25 (normal is 3):
+  small gains most days and occasional sharp losses.
+- **Cash earns nothing in the simulation.** The rule was 88% in cash, so any interest on
+  cash would have helped it. For a euro account, rates were zero or below until mid-2022,
+  so the effect in this period is small.
+
+## What changed in the correction
+
+| | Before | After |
+| --- | --- | --- |
+| Primary CAGR | 8.3% | 8.2% |
+| Primary Sharpe | 0.70 | 0.69 |
+| Primary worst drawdown | 21.6% | 21.3% |
+| Primary DSR / PSR | 0.90 / not reported | 0.90 / 0.93 |
+| Take-profit variant Sharpe | 0.76 | 0.71 |
+| Take-profit variant worst drawdown | 13.5% | 17.5% |
+| Variant Sharpe range | 0.55 to 0.76 | 0.57 to 0.75 |
+
+The largest change is the take-profit variant. Its locked reserve was subtracted from
+capital twice, so every rebalance after a take-profit sold more than it should have. That
+variant had the highest Sharpe and the lowest drawdown before the fix, and both were
+artefacts of the bug. The other fixes (float dust in the tax lots, a stop not cancelling
+the next morning's order, buys before sells, the tax limit order) moved the primary by a
+tenth of a point or less.
+
+## Data notes
+
+Both series have 169 missing hours in this period, the longest a 32-hour Binance outage.
+Missing hours are simply skipped; no prices are invented.
+
+## What this meant for the holdout
+
+None of these results was used to change the rule. The primary went to the 2023-2026
+holdout exactly as registered. The variants were not tested on the holdout.

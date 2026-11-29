@@ -1,0 +1,19 @@
+{
+  "holdout_runs": 2,
+  "runs": [
+    {
+      "commit": "76867dd",
+      "kind": "original",
+      "metrics_file": "metrics.json",
+      "run": 1
+    },
+    {
+      "commit": "38bace0",
+      "correction_id": 1,
+      "kind": "correction",
+      "metrics_file": "metrics.json",
+      "reason": "Re-run the same frozen rule (spec hash 24ed0506dfa4217a, unchanged) after fixing engine bugs found by an independent code review: the double-counted take-profit reserve, dust tax lots, a stop before the pending fill not cancelling it, buy-before-sell ordering, the 31 December liquidation tax, and the exemption-limit order (BFH IX R 27/04). No rule parameter changes. Decided before this run: the result replaces the first run's numbers as a correction, the first run stays archived, and the verdict cannot be upgraded by it. Even if the corrected rule cleared the pass bar, this period has now been seen twice and the result would not count as a clean out-of-sample pass.",
+      "run": 2
+    }
+  ]
+}

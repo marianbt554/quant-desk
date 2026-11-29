@@ -1,5 +1,131 @@
 # quant-desk
 
-Systematic portfolio research: out-of-sample backtesting, risk engine and regime models.
+Systematic portfolio research: out-of-sample backtesting, a risk engine and (later)
+regime models, for a long-term core portfolio and a small, separately tested trading
+sleeve.
 
-Work in progress.
+This repository is the **testing lab**. Its job is to tell a real edge from a lucky
+backtest, and to say so plainly when a rule has no edge. The first study tests a
+long-or-cash trend-following rule with volatility-targeted sizing on BTC and ETH,
+against simply buying and holding Bitcoin.
+
+> Research code, not investment advice. Nothing here places orders or holds keys.
+
+## What makes the backtests honest
+
+Most backtests look good because of a handful of well-known mistakes. Each one is
+handled explicitly, and most are enforced by a test.
+
+| Pitfall | How this repo handles it | Where |
+| --- | --- | --- |
+| **Lookahead bias** (using data you would not have had) | The rule sees day D only after D closes; orders fill at a later bar's open. A test perturbs all future prices and checks past equity is unchanged. Indicators are checked for causality by recomputing on truncated history. | `backtest/engine.py`, `tests/test_engine.py` |
+| **Unrealistic stops** (daily bars hide what happened inside the day) | Stops are checked on hourly highs and lows. A gap through the stop fills at the bar's open, not the stop. If one bar touches both the stop and a profit target, the stop is assumed to have hit first. | `backtest/engine.py` |
+| **Ignoring costs** | 0.40% taker fee plus 10 bp slippage per side by default, with a sensitivity table at half and double. | `backtest/costs.py` |
+| **Ignoring tax** | FIFO tax lots and a simplified model of § 23 EStG: gains on coins held over a year are tax-free; short-term gains are taxed in full once the year's net gain reaches the exemption limit, tested before carried-forward losses are deducted (BFH IX R 27/04); losses carry forward; tax is paid every 31 December, plus an after-tax liquidation value. | `backtest/tax.py` |
+| **Overfitting by trying many variants** | Every variant run is appended to a committed trial log. The deflated Sharpe ratio (Bailey and López de Prado 2014) discounts results by the number and spread of variants tried, and for fat tails. | `lab/trial_log.py`, `lab/stats.py` |
+| **Peeking at the test set** | Rules are developed on 2017-08 to 2022-12 only; data after that is cut off before anything runs. The rule is then frozen in git and run once on 2023-01 to 2026-10. The code refuses a second holdout run or a rule that differs from the frozen spec. | `lab/splits.py` |
+| **Survivorship bias** | The universe is chosen by a rule that could have been applied at the time (the two largest coins in August 2017). A point-in-time universe with delisted coins (LUNA, FTT) is in place for later multi-coin tests. | `data/universe.py` |
+| **Luck in a single history** | A stationary block bootstrap (weekly blocks) resamples the strategy and its benchmark together, giving ranges instead of one number. | `lab/bootstrap.py` |
+| **Crediting timing for what is really low exposure** | A constant weight in the benchmark, scaled to the rule's volatility, is reported next to every result and every crash window. | `lab/experiment.py` |
+| **Crash risk hidden by averages** | Named crash windows are replayed (COVID, LUNA, FTX and others), and a synthetic 30% gap is injected to show what stops cannot protect against. | `lab/stress.py` |
+| **Backtest and live code drifting apart** | A rule is two pure functions, `indicators()` and `decide()`. The engine and the live signal command call the same ones. | `strategy/base.py` |
+| **Unverifiable data** | Binance public data is checked against each file's SHA-256 checksum, and the hashes are committed, so a re-run can prove it used identical data. | `data/binance.py` |
+
+## The first study
+
+**Rule** (`strategy/trend.py`): for each of BTC and ETH, the signal is the share of four
+moving averages (20, 50, 100, 200 days) that today's close is above. Each coin gets half
+the capital at most, scaled by `signal × min(1, 20% / realised 60-day volatility)`. A
+trailing stop sits three average true ranges below the highest close since entry, and
+the position is capped so a stop-out loses at most 2% of capital. Long or cash: no
+shorting, no leverage.
+
+**Judged on**: CAGR after costs and tax, worst drawdown, and Sharpe ratio, against
+buy-and-hold BTC (and a 50/50 BTC/ETH mix).
+
+**Pass bar** (decided before any result was seen): positive after costs and tax on unseen
+data, deflated Sharpe at least 0.95, worst drawdown within 25%, and a Sharpe ratio above
+buy-and-hold BTC. A rule that fails is dropped, not re-tuned on the same data.
+
+**Result: the rule failed and was dropped.** Both studies were produced by CI from the
+committed code; the holdout rule was frozen in git beforehand.
+
+| Period | Rule CAGR | BTC CAGR | BTC/ETH CAGR | Rule Sharpe | BTC Sharpe | BTC/ETH Sharpe | Rule max DD | BTC max DD | Deflated Sharpe |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Development 2018-03 to 2022-12 | 8.2% | 20.3% | 24.1% | 0.69 | 0.62 | 0.68 | 21% | 77% | 0.90 |
+| Holdout 2023-01 to 2026-10 | 6.2% | 49.5% | 36.3% | 0.53 | 1.10 | 0.88 | 16% | 53% | 0.81 |
+
+The rule's drawdowns were far smaller than buy-and-hold's, but **mostly because it held
+little** (12% of capital on average in development, 21% in the holdout), not because of its
+timing. Next to a constant position in the same coins scaled to the same volatility (a
+baseline chosen with hindsight), it was about even in development and well behind in the
+holdout (6.2% a year against 14.2% for risk-matched BTC). Its small risk-adjusted edge in
+development did not survive out of sample.
+
+An independent code review later found five engine bugs, five lab and CI bugs, and a reversed tax rule. They were
+fixed, and the same frozen rule was re-run on the holdout as a pre-registered *correction*,
+counted as a second run, not a new test. The numbers above are from the fixed code; the
+verdict did not change. Write-ups: [development](research/dev/FINDINGS.md),
+[holdout](research/holdout/FINDINGS.md).
+
+## Quick start
+
+```bash
+# Python 3.11+ and uv (https://docs.astral.sh/uv/)
+uv sync --extra dev          # exact versions from uv.lock
+uv run pytest                # 80+ tests, no network needed
+uv run quantdesk fetch       # download and verify hourly BTC/ETH bars (2017-08 to 2022-12)
+uv run quantdesk dev         # run the development study, writes research/dev/
+```
+
+`quantdesk freeze` and `quantdesk holdout` exist too, but the holdout is single-use by
+design: once `research/holdout/result.json` exists it will not run again, except for a
+correction of the same frozen rule requested beforehand in
+`research/holdout/corrections.json`.
+
+## Layout
+
+```
+src/quantdesk/
+  data/       Binance download + checksum verification, bar building, quality checks,
+              point-in-time universe
+  risk/       volatility (rolling, EWMA, ATR), vol targeting, fractional Kelly,
+              VaR / CVaR (historical, Student-t), drawdowns, risk-per-trade sizing
+  strategy/   the rule interface and the trend-following rule, plus buy-and-hold
+  backtest/   hourly event-driven engine, cost model, tax lots and tax model
+  lab/        metrics, deflated Sharpe, block bootstrap, crash replays, trial log,
+              dev/holdout split and lock, report writer
+research/     committed outputs: trial log, data manifest, dev and holdout reports
+docs/         methodology and design notes
+```
+
+## Known limitations
+
+- Prices are in USDT and FX to EUR is ignored, including in the tax model.
+- The tax model is a simplification for research, not tax advice. Its exemption limit is
+  a fixed amount, so results depend on account size (the simulation starts at 10,000).
+- Cash earns nothing in the simulation. That understates a rule that sits mostly in cash:
+  by very roughly 2 points a year in the 2023 to 2026 holdout.
+- Binance prices stand in for the exchange the rule would actually trade on.
+- Crypto history is short. 2017 to 2026 contains only two or three full cycles, so even a
+  passing result is weak evidence on its own; paper trading comes next.
+
+## Security
+
+No keys, tokens or personal portfolio data live in this repository. See
+[SECURITY.md](SECURITY.md).
+
+## References
+
+Bailey and López de Prado (2014), *The Deflated Sharpe Ratio*. Politis and Romano (1994),
+*The Stationary Bootstrap*. Moskowitz, Ooi and Pedersen (2012), *Time Series Momentum*.
+Hurst, Ooi and Pedersen (2017), *A Century of Evidence on Trend-Following Investing*.
+Liu and Tsyvinski (2021), *Risks and Returns of Cryptocurrency*. Moreira and Muir (2017),
+*Volatility-Managed Portfolios*. Cederburg et al. (2020), *On the Performance of
+Volatility-Managed Portfolios*. Harvey, Liu and Zhu (2016), *... and the Cross-Section of
+Expected Returns*. MacLean, Thorp and Ziemba (2011), *The Kelly Capital Growth Investment
+Criterion*.
+
+## Licence
+
+MIT. Built with help from Claude Code; see the commit history for what changed and why.

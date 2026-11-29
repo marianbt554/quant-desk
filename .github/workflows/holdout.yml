@@ -1,0 +1,49 @@
+# The out-of-sample run on 2023-01 to 2026-10. It runs when a frozen spec is committed.
+# After that, the only allowed re-run is a correction: the same frozen rule re-run after
+# an engine bug fix, requested in research/holdout/corrections.json with its reason
+# before it runs. The code refuses anything else (a second run with no pending
+# correction, or a rule that no longer matches the frozen spec), and result.json counts
+# every run.
+name: research-holdout
+
+on:
+  push:
+    branches-ignore: [main]
+    paths:
+      - "research/holdout/frozen_spec.json"
+      - "research/holdout/corrections.json"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: holdout
+  cancel-in-progress: false
+
+jobs:
+  holdout:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        # bash with pipefail: without it `study | tee` passes even when the study crashes,
+        # and a partial trial log would be committed
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: "3.12"
+      - run: uv sync --frozen
+      - name: Fetch and verify hourly bars
+        run: uv run quantdesk fetch --end 2026-10
+      - name: Run the holdout (refuses unless allowed by the lock)
+        run: uv run quantdesk holdout | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Commit results
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add research/holdout research/trial_log.jsonl research/data_manifest.json
+          git commit -m "Holdout result for ${GITHUB_SHA::7}"
+          git push

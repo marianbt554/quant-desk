@@ -1,0 +1,570 @@
+{
+  "period": "dev",
+  "eval_start": "2018-03-30",
+  "eval_end": "2022-12-31",
+  "primary": "trend_ensemble_vt_stop",
+  "n_trials": 7,
+  "pass_bar": {
+    "positive_after_costs_and_tax": true,
+    "deflated_sharpe_clearly_positive": false,
+    "drawdown_within_limit": true,
+    "beats_benchmark_risk_adjusted": true,
+    "passed": false
+  },
+  "beats_btc_eth_mix_risk_adjusted": true,
+  "risk_matched_baselines": [
+    {
+      "benchmark": "buy_and_hold_btc",
+      "weight": 0.17582548603212278,
+      "cagr": 0.0732855005151376,
+      "sharpe": 0.6234979258249295,
+      "max_drawdown": 0.19912682210431698
+    },
+    {
+      "benchmark": "buy_and_hold_btc_eth",
+      "weight": 0.16003793575058886,
+      "cagr": 0.0807885556073833,
+      "sharpe": 0.6787301810768421,
+      "max_drawdown": 0.21514356806018542
+    }
+  ],
+  "benchmarks": [
+    {
+      "name": "buy_and_hold_btc",
+      "spec": {
+        "rule": "BuyAndHold",
+        "BTCUSDT": 1.0
+      },
+      "perf": {
+        "total_return": 1.4080712632420926,
+        "cagr": 0.20269346842933977,
+        "ann_vol": 0.7180013274708176,
+        "sharpe": 0.6234979258249331,
+        "sortino": 0.8936554847748392,
+        "max_drawdown": 0.7662925431645935,
+        "calmar": 0.26451186330519055,
+        "worst_month": -0.5304741819490799,
+        "cvar_month_5pct": 0.369604114668492,
+        "skew": -0.46735738307754576,
+        "kurtosis": 12.46308757400156,
+        "n_days": 1738
+      },
+      "after_tax_liquidation_cagr": 0.20142908375962953,
+      "deflated_sharpe": null,
+      "probabilistic_sharpe": null,
+      "n_trades": 1,
+      "n_stops": 0,
+      "fees_paid": 39.8406374501992,
+      "tax_paid": 0.0,
+      "avg_exposure": 0.9994249568717654,
+      "turnover": 0.06903762756101633,
+      "min_cash": 0.0
+    },
+    {
+      "name": "buy_and_hold_btc_eth",
+      "spec": {
+        "rule": "BuyAndHold",
+        "BTCUSDT": 0.5,
+        "ETHUSDT": 0.5
+      },
+      "perf": {
+        "total_return": 1.7978355413325167,
+        "cagr": 0.24118866326031285,
+        "ann_vol": 0.788831296668367,
+        "sharpe": 0.6787301810768434,
+        "sortino": 0.9541453609285454,
+        "max_drawdown": 0.8088012787171533,
+        "calmar": 0.29820509636540665,
+        "worst_month": -0.5346191811531327,
+        "cvar_month_5pct": 0.3977194969344052,
+        "skew": -0.6186097782857659,
+        "kurtosis": 10.842914960700963,
+        "n_days": 1738
+      },
+      "after_tax_liquidation_cagr": 0.23988380881548577,
+      "deflated_sharpe": null,
+      "probabilistic_sharpe": null,
+      "n_trades": 2,
+      "n_stops": 0,
+      "fees_paid": 39.8406374501992,
+      "tax_paid": 0.0,
+      "avg_exposure": 0.9994249568717654,
+      "turnover": 0.0683008597920381,
+      "min_cash": 0.0
+    }
+  ],
+  "variants": [
+    {
+      "name": "trend_ensemble_vt_stop",
+      "spec": {
+        "name": "trend_ensemble_vt_stop",
+        "symbols": [
+          "BTCUSDT",
+          "ETHUSDT"
+        ],
+        "lookbacks": [
+          20,
+          50,
+          100,
+          200
+        ],
+        "signal": "sma_ensemble",
+        "vol_target": 0.2,
+        "vol_window": 60,
+        "stop_atr_mult": 3.0,
+        "atr_window": 14,
+        "max_loss_per_trade": 0.02,
+        "rebalance_band": 0.05,
+        "take_profit_half_at_double": false,
+        "rule": "TrendFollowing"
+      },
+      "perf": {
+        "total_return": 0.4547225507697936,
+        "cagr": 0.08189648335535238,
+        "ann_vol": 0.12624293237426584,
+        "sharpe": 0.6870981570741544,
+        "sortino": 0.9449027097969971,
+        "max_drawdown": 0.21294748811671615,
+        "calmar": 0.38458534580349246,
+        "worst_month": -0.09927620174992824,
+        "cvar_month_5pct": 0.06134474099044067,
+        "skew": -1.450074549601012,
+        "kurtosis": 24.639152523709225,
+        "n_days": 1738
+      },
+      "after_tax_liquidation_cagr": 0.08189648335535238,
+      "deflated_sharpe": 0.9012249508365257,
+      "probabilistic_sharpe": 0.9273036745457802,
+      "n_trades": 394,
+      "n_stops": 73,
+      "fees_paid": 1176.429675916163,
+      "tax_paid": 2635.528549436708,
+      "avg_exposure": 0.1152364015921859,
+      "turnover": 4.654807775301165,
+      "min_cash": 6770.711993042277
+    },
+    {
+      "name": "trend_ensemble_vt_nostop",
+      "spec": {
+        "name": "trend_ensemble_vt_nostop",
+        "symbols": [
+          "BTCUSDT",
+          "ETHUSDT"
+        ],
+        "lookbacks": [
+          20,
+          50,
+          100,
+          200
+        ],
+        "signal": "sma_ensemble",
+        "vol_target": 0.2,
+        "vol_window": 60,
+        "stop_atr_mult": null,
+        "atr_window": 14,
+        "max_loss_per_trade": 0.02,
+        "rebalance_band": 0.05,
+        "take_profit_half_at_double": false,
+        "rule": "TrendFollowing"
+      },
+      "perf": {
+        "total_return": 0.5126702026533747,
+        "cagr": 0.09080811786470533,
+        "ann_vol": 0.14143047903926748,
+        "sharpe": 0.6860623414251946,
+        "sortino": 0.9332752756859662,
+        "max_drawdown": 0.2563979225089703,
+        "calmar": 0.3541686959711162,
+        "worst_month": -0.13742315004339434,
+        "cvar_month_5pct": 0.08474042900307516,
+        "skew": -1.9889688966234276,
+        "kurtosis": 35.09746868309164,
+        "n_days": 1738
+      },
+      "after_tax_liquidation_cagr": 0.09080811786470533,
+      "deflated_sharpe": 0.8984652257038439,
+      "probabilistic_sharpe": 0.924858557181841,
+      "n_trades": 305,
+      "n_stops": 0,
+      "fees_paid": 816.1644345568844,
+      "tax_paid": 3086.220218893898,
+      "avg_exposure": 0.13016186494682888,
+      "turnover": 3.137786237795594,
+      "min_cash": 6519.661682494564
+    },
+    {
+      "name": "trend_ensemble_vt_stop_double",
+      "spec": {
+        "name": "trend_ensemble_vt_stop_double",
+        "symbols": [
+          "BTCUSDT",
+          "ETHUSDT"
+        ],
+        "lookbacks": [
+          20,
+          50,
+          100,
+          200
+        ],
+        "signal": "sma_ensemble",
+        "vol_target": 0.2,
+        "vol_window": 60,
+        "stop_atr_mult": 3.0,
+        "atr_window": 14,
+        "max_loss_per_trade": 0.02,
+        "rebalance_band": 0.05,
+        "take_profit_half_at_double": true,
+        "rule": "TrendFollowing"
+      },
+      "perf": {
+        "total_return": 0.3947161601464515,
+        "cagr": 0.07236760900555606,
+        "ann_vol": 0.10620765294696201,
+        "sharpe": 0.7112641605045525,
+        "sortino": 0.9853774569934454,
+        "max_drawdown": 0.1748889599527641,
+        "calmar": 0.41379175120660494,
+        "worst_month": -0.08432555880533321,
+        "cvar_month_5pct": 0.05175816555733577,
+        "skew": -1.3491616516725433,
+        "kurtosis": 26.47945240175552,
+        "n_days": 1738
+      },
+      "after_tax_liquidation_cagr": 0.07236760900555606,
+      "deflated_sharpe": 0.9099161158168526,
+      "probabilistic_sharpe": 0.9341886887156272,
+      "n_trades": 401,
+      "n_stops": 73,
+      "fees_paid": 958.4192951154375,
+      "tax_paid": 2189.030201446579,
+      "avg_exposure": 0.09721213945990848,
+      "turnover": 3.9464029201159647,
+      "min_cash": 5486.176893440156
+    },
+    {
+      "name": "trend_ensemble_novt_stop",
+      "spec": {
+        "name": "trend_ensemble_novt_stop",
+        "symbols": [
+          "BTCUSDT",
+          "ETHUSDT"
+        ],
+        "lookbacks": [
+          20,
+          50,
+          100,
+          200
+        ],
+        "signal": "sma_ensemble",
+        "vol_target": null,
+        "vol_window": 60,
+        "stop_atr_mult": 3.0,
+        "atr_window": 14,
+        "max_loss_per_trade": 0.02,
+        "rebalance_band": 0.05,
+        "take_profit_half_at_double": false,
+        "rule": "TrendFollowing"
+      },
+      "perf": {
+        "total_return": 0.5564569306859697,
+        "cagr": 0.09736474525688266,
+        "ann_vol": 0.19980699646362954,
+        "sharpe": 0.5652246539458678,
+        "sortino": 0.8081507021189249,
+        "max_drawdown": 0.3348958516669487,
+        "calmar": 0.29073141626642524,
+        "worst_month": -0.15381579738304552,
+        "cvar_month_5pct": 0.09683461619966233,
+        "skew": -0.32799548744264184,
+        "kurtosis": 21.28045353146214,
+        "n_days": 1738
+      },
+      "after_tax_liquidation_cagr": 0.09736474525688266,
+      "deflated_sharpe": 0.8538847792337629,
+      "probabilistic_sharpe": 0.8896003528738525,
+      "n_trades": 722,
+      "n_stops": 73,
+      "fees_paid": 4621.085183633714,
+      "tax_paid": 3966.8388288682772,
+      "avg_exposure": 0.20737369667699462,
+      "turnover": 16.364911421711557,
+      "min_cash": 3246.8166275056356
+    },
+    {
+      "name": "trend_sma200_vt_stop",
+      "spec": {
+        "name": "trend_sma200_vt_stop",
+        "symbols": [
+          "BTCUSDT",
+          "ETHUSDT"
+        ],
+        "lookbacks": [
+          200
+        ],
+        "signal": "sma_ensemble",
+        "vol_target": 0.2,
+        "vol_window": 60,
+        "stop_atr_mult": 3.0,
+        "atr_window": 14,
+        "max_loss_per_trade": 0.02,
+        "rebalance_band": 0.05,
+        "take_profit_half_at_double": false,
+        "rule": "TrendFollowing"
+      },
+      "perf": {
+        "total_return": 0.462594316670522,
+        "cagr": 0.08312334204844274,
+        "ann_vol": 0.1263401352623016,
+        "sharpe": 0.6955994788451604,
+        "sortino": 0.9517581117719756,
+        "max_drawdown": 0.19021587031853227,
+        "calmar": 0.436994778139415,
+        "worst_month": -0.12197310991199095,
+        "cvar_month_5pct": 0.0745034973022845,
+        "skew": -1.3211475054191106,
+        "kurtosis": 21.440729690061563,
+        "n_days": 1738
+      },
+      "after_tax_liquidation_cagr": 0.08312334204844274,
+      "deflated_sharpe": 0.9048378232106782,
+      "probabilistic_sharpe": 0.9302220868742161,
+      "n_trades": 185,
+      "n_stops": 51,
+      "fees_paid": 929.8068723610855,
+      "tax_paid": 2180.7115088683618,
+      "avg_exposure": 0.10285735425895058,
+      "turnover": 3.780692964403857,
+      "min_cash": 6678.8013395060025
+    },
+    {
+      "name": "trend_sma50_vt_stop",
+      "spec": {
+        "name": "trend_sma50_vt_stop",
+        "symbols": [
+          "BTCUSDT",
+          "ETHUSDT"
+        ],
+        "lookbacks": [
+          50
+        ],
+        "signal": "sma_ensemble",
+        "vol_target": 0.2,
+        "vol_window": 60,
+        "stop_atr_mult": 3.0,
+        "atr_window": 14,
+        "max_loss_per_trade": 0.02,
+        "rebalance_band": 0.05,
+        "take_profit_half_at_double": false,
+        "rule": "TrendFollowing"
+      },
+      "perf": {
+        "total_return": 0.467197102584183,
+        "cagr": 0.08383829708466961,
+        "ann_vol": 0.1361217533693411,
+        "sharpe": 0.6600188912280651,
+        "sortino": 0.9192684109575447,
+        "max_drawdown": 0.2478664734266598,
+        "calmar": 0.3382397624238446,
+        "worst_month": -0.08843488718725012,
+        "cvar_month_5pct": 0.062115334669734915,
+        "skew": -1.3949373659485538,
+        "kurtosis": 29.63811531538765,
+        "n_days": 1738
+      },
+      "after_tax_liquidation_cagr": 0.08383829708466961,
+      "deflated_sharpe": 0.8912048813088733,
+      "probabilistic_sharpe": 0.9193391850615882,
+      "n_trades": 277,
+      "n_stops": 46,
+      "fees_paid": 1622.6839681419765,
+      "tax_paid": 2912.268353089438,
+      "avg_exposure": 0.11776048217016785,
+      "turnover": 6.374545709587269,
+      "min_cash": 5251.374969686805
+    },
+    {
+      "name": "tsmom_ensemble_vt_stop",
+      "spec": {
+        "name": "tsmom_ensemble_vt_stop",
+        "symbols": [
+          "BTCUSDT",
+          "ETHUSDT"
+        ],
+        "lookbacks": [
+          28,
+          56,
+          112,
+          224
+        ],
+        "signal": "tsmom",
+        "vol_target": 0.2,
+        "vol_window": 60,
+        "stop_atr_mult": 3.0,
+        "atr_window": 14,
+        "max_loss_per_trade": 0.02,
+        "rebalance_band": 0.05,
+        "take_profit_half_at_double": false,
+        "rule": "TrendFollowing"
+      },
+      "perf": {
+        "total_return": 0.5218135131823398,
+        "cagr": 0.0921895077461059,
+        "ann_vol": 0.12916230239050505,
+        "sharpe": 0.747858552608254,
+        "sortino": 1.0297896927656331,
+        "max_drawdown": 0.19734713788716518,
+        "calmar": 0.46714388023613496,
+        "worst_month": -0.12844943209227988,
+        "cvar_month_5pct": 0.06841348407044137,
+        "skew": -1.6049229665315454,
+        "kurtosis": 27.824555882651694,
+        "n_days": 1738
+      },
+      "after_tax_liquidation_cagr": 0.0921895077461059,
+      "deflated_sharpe": 0.9205090066159217,
+      "probabilistic_sharpe": 0.9423601684685631,
+      "n_trades": 401,
+      "n_stops": 99,
+      "fees_paid": 1207.270110069151,
+      "tax_paid": 2705.274843732297,
+      "avg_exposure": 0.12656496599410713,
+      "turnover": 4.778849692635835,
+      "min_cash": 6790.0708758540695
+    }
+  ],
+  "bootstrap": {
+    "n_paths": 2000,
+    "mean_block_days": 7.0,
+    "cagr_p05": -0.021703284011671646,
+    "cagr_p50": 0.08208814819784949,
+    "cagr_p95": 0.1979757187904374,
+    "sharpe_p05": -0.11250371543508644,
+    "sharpe_p50": 0.6991041465209561,
+    "sharpe_p95": 1.4509600424626365,
+    "max_dd_p50": 0.18782833681085098,
+    "max_dd_p95": 0.3234868987172148,
+    "worst_month_p05": -0.0478135375609622,
+    "prob_sharpe_beats_benchmark": 0.579,
+    "prob_cagr_beats_benchmark": 0.388,
+    "prob_loss": 0.108
+  },
+  "crashes": [
+    {
+      "name": "2018 bear market",
+      "strategy_return": -0.06495001507737885,
+      "benchmark_return": -0.5324710660134022,
+      "strategy_max_dd": 0.0935581431282575,
+      "benchmark_max_dd": 0.6743998377939984,
+      "start": "2018-03-29",
+      "end": "2018-12-15",
+      "clipped": true,
+      "baseline_return": -0.10554763079982199,
+      "baseline_max_dd": 0.16465390136117386
+    },
+    {
+      "name": "COVID crash",
+      "strategy_return": -0.03145604620621045,
+      "benchmark_return": -0.43409897531806096,
+      "strategy_max_dd": 0.03145604620621045,
+      "benchmark_max_dd": 0.45986456103868045,
+      "start": "2020-03-07",
+      "end": "2020-03-16",
+      "clipped": false,
+      "baseline_return": -0.07734400643693162,
+      "baseline_max_dd": 0.08714473900065034
+    },
+    {
+      "name": "May 2021 crash",
+      "strategy_return": -0.06929607482393352,
+      "benchmark_return": -0.4049665149060351,
+      "strategy_max_dd": 0.07101156022649435,
+      "benchmark_max_dd": 0.4049665149060351,
+      "start": "2021-05-09",
+      "end": "2021-05-23",
+      "clipped": false,
+      "baseline_return": -0.0823406230526259,
+      "baseline_max_dd": 0.0823406230526259
+    },
+    {
+      "name": "LUNA collapse",
+      "strategy_return": -0.010905834399854153,
+      "benchmark_return": -0.27650995212899965,
+      "strategy_max_dd": 0.010905834399854153,
+      "benchmark_max_dd": 0.27650995212899965,
+      "start": "2022-05-04",
+      "end": "2022-05-18",
+      "clipped": false,
+      "baseline_return": -0.05277751348644544,
+      "baseline_max_dd": 0.05277751348644544
+    },
+    {
+      "name": "Celsius / 3AC",
+      "strategy_return": -0.0013664639193111672,
+      "benchmark_return": -0.37192734789902393,
+      "strategy_max_dd": 0.0013664639193111672,
+      "benchmark_max_dd": 0.37192734789902393,
+      "start": "2022-06-08",
+      "end": "2022-06-18",
+      "clipped": false,
+      "baseline_return": -0.07520978975308856,
+      "baseline_max_dd": 0.07520978975308856
+    },
+    {
+      "name": "FTX collapse",
+      "strategy_return": -0.02550665434697319,
+      "benchmark_return": -0.2590724514387045,
+      "strategy_max_dd": 0.02550665434697319,
+      "benchmark_max_dd": 0.2590724514387045,
+      "start": "2022-11-05",
+      "end": "2022-11-21",
+      "clipped": false,
+      "baseline_return": -0.048020281285215516,
+      "baseline_max_dd": 0.048020281285215516
+    }
+  ],
+  "gap_test": {
+    "gap_day": "2020-07-26",
+    "gap": 0.3,
+    "exposure_before_gap": 0.43955581884868894,
+    "one_day_loss": 0.10740111381224338,
+    "planned_max_loss_if_all_stops_fill": 0.04
+  },
+  "cost_sensitivity": [
+    {
+      "fee_rate": 0.001,
+      "slippage_bps": 5.0,
+      "tax_rate": 0.3,
+      "cagr": 0.09545103937473542,
+      "sharpe": 0.7803952954244087,
+      "after_tax_liquidation_cagr": 0.09545103937473542
+    },
+    {
+      "fee_rate": 0.008,
+      "slippage_bps": 20.0,
+      "tax_rate": 0.3,
+      "cagr": 0.06387662506115177,
+      "sharpe": 0.5586524760238971,
+      "after_tax_liquidation_cagr": 0.06387662506115177
+    },
+    {
+      "fee_rate": 0.004,
+      "slippage_bps": 10.0,
+      "tax_rate": 0.0,
+      "cagr": 0.123737310322795,
+      "sharpe": 1.063567221106298,
+      "after_tax_liquidation_cagr": 0.123737310322795
+    },
+    {
+      "fee_rate": 0.004,
+      "slippage_bps": 10.0,
+      "tax_rate": 0.45,
+      "cagr": 0.060600539920261376,
+      "sharpe": 0.4987739875135816,
+      "after_tax_liquidation_cagr": 0.060600539920261376
+    }
+  ],
+  "data_quality": {
+    "BTCUSDT": "46982 bars 2017-08-17 to 2022-12-31; 169 missing hours, longest gap 32h",
+    "ETHUSDT": "46982 bars 2017-08-17 to 2022-12-31; 169 missing hours, longest gap 32h"
+  }
+}
