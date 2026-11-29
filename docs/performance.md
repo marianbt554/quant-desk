@@ -1,0 +1,132 @@
+# Performance: where the time goes, and the Rust kernels
+
+The lab's Python code is the specification. Two measured hot paths also have a Rust
+implementation (PyO3 and maturin, in `native/`), which is optional, gives
+**bit-identical** results, and is used automatically when installed.
+
+## 1. Profile first
+
+A full development study (seven trend variants, two benchmarks, the gap test and the
+cost sensitivity reruns, 2,000 bootstrap paths) on data shaped like the development
+period: BTC and ETH, about 47,000 hourly bars each. Measured with `cProfile`, pure
+Python:
+
+| Where | Share of the study |
+| --- | --- |
+| `Backtester.run`, the hourly loop (14 runs) | **94%** |
+| of which: pandas row lookups, timestamp boxing, `LotBook.qty` sums and other per-hour interpreter overhead | most of it |
+| of which: the rule's own `decide()` | about 9% |
+| `block_bootstrap` (2,000 paths) | 6% |
+| everything else (indicators, metrics, reports) | under 1% |
+
+So the engine's hourly loop was the one hot path that mattered today. The bootstrap is
+small at 2,000 paths, but it grows linearly with the number of paths, and the next lab
+steps (combinatorial purged cross-validation, the probability of backtest overfitting,
+Monte Carlo of the regime model) need tens of thousands. It was ported too, and is
+benchmarked at both sizes below.
+
+## 2. What runs in Rust, and what deliberately does not
+
+| Stays in Python | Moves to Rust |
+| --- | --- |
+| The rule: `indicators()` and `decide()` | Filling yesterday's orders at the next bar's open, sells before buys |
+| The tax model and the 31 December settlement | Hourly stop and take-profit checks against each bar's low and high |
+| The final liquidation and after-tax value | Cash, fees, the take-profit reserve and FIFO tax lots |
+| The random draws of the bootstrap | Building each bootstrap path and its CAGR, Sharpe, drawdown and worst-month statistics, in parallel |
+| Every report and statistic over the paths | |
+
+**The rule stays in Python on purpose.** The live signal command calls the same
+`decide()` as the backtest. Porting the rule to Rust would make the backtested rule and
+the traded rule two implementations that can drift apart, which is exactly what the
+strategy interface was designed to prevent. The cost is that the rule's Python code is
+now most of the remaining run time.
+
+**The random draws stay in NumPy on purpose.** Both implementations then resample
+identical index paths, so the Rust bootstrap can be checked against the reference value
+by value. Generating the random numbers in Rust would be faster, but it would be a
+different random stream, and "the same up to sampling noise" cannot be tested as
+tightly as "identical".
+
+## 3. Equivalence: identical, not "close"
+
+`tests/test_native_equivalence.py` runs both implementations on the same inputs and
+requires *exact* equality of every fill, realisation, daily equity and exposure value,
+fee, tax amount, liquidation value and bootstrap statistic. It covers five rules
+(including one that rebalances, stops out and takes profit constantly, to stress the
+lot bookkeeping), missing hours and a whole missing day, three cost and tax settings,
+optimistic intrabar ordering, a run that ends on 31 December, and bootstrap path
+lengths around NumPy's internal block sizes.
+
+Exact equality is possible because the kernels copy the reference's floating-point
+operation order:
+
+- **CPython's `sum()`.** From Python 3.12, `sum()` over floats uses Neumaier's
+  compensated summation; 3.11 adds naively. The reference sums lot quantities and
+  holdings with `sum()`, so the kernel does whichever the running interpreter does.
+  This is not cosmetic: with the wrong one, 6 of the 15 engine equivalence cases fail.
+  CI runs the Rust path on 3.11 and 3.13 for this reason.
+- **NumPy's pairwise summation** behind `mean()` and `std()`: blocks of up to 128 values
+  with eight interleaved accumulators, split in two recursively.
+- **`np.quantile`'s linear method**, including its virtual-index formula and the switch
+  of interpolation formula at a weight of 0.5.
+- **Python's `min()` and `max()`** return the first argument on ties, which Rust's
+  `f64::min` and `f64::max` do not promise.
+
+A tolerance would have been easier to reach, but it hides the kind of bug this lab
+exists to catch: an off-by-one-hour fill or a stop checked against the wrong bar can
+move results by less than a loose tolerance. If the two engines ever disagree, the
+Python one is right by definition, and the test says which number differs.
+
+## 4. Benchmark
+
+`uv run python benchmarks/bench_native.py` (results in `benchmarks/results.json`).
+Synthetic data shaped like the development period, so it needs no network and never
+touches the holdout. Best of several runs; every timed pair is checked for identical
+results. Machine: 4-core Intel Xeon at 2.1 GHz (a cloud VM), Python 3.13, NumPy 2.5,
+pandas 3.1.
+
+| Task | Python | Rust | Speedup |
+| --- | --- | --- | --- |
+| Engine, one run of the primary trend rule | 1.02 s | 0.22 s | 4.7x |
+| Engine, one run of buy-and-hold | 0.61 s | 0.08 s | 8.0x |
+| Block bootstrap, 2,000 paths × 1,762 days | 1.45 s | 0.09 s | 16x |
+| Block bootstrap, 20,000 paths × 1,762 days | 15.6 s | 0.87 s | 18x |
+| **Full development study** (7 variants and all checks) | **18.4 s** | **3.2 s** | **5.7x** |
+
+How to read it:
+
+- **The engine speedup is capped by the rule, by design.** Buy-and-hold barely calls
+  its rule and gains 8x; the trend rule's `decide()` and the pandas row it reads are
+  now most of its 0.22 s (0.20 s in `decide()` alone). The hourly loop itself, about
+  42,000 simulated hours, takes about 3 ms in Rust.
+- **The bootstrap number uses four threads.** Limited to one thread
+  (`RAYON_NUM_THREADS=1`), 20,000 paths take about 1.6 s, so about 9.5x. At four
+  threads about three quarters of the remaining 0.87 s is the NumPy random draws, kept
+  in Python for the reason above.
+- **Small absolute numbers.** A study that took 18 seconds was never a bottleneck by
+  itself. What the speedup buys is the next set of tests: a CPCV/PBO grid over many
+  variants and folds runs the engine hundreds of times, and the bootstrap tens of
+  thousands of paths.
+
+## 5. Install, fallback and CI
+
+```bash
+uv sync --extra dev                    # pure Python, no Rust toolchain needed
+uv sync --extra dev --extra native     # also builds the Rust kernels (needs Rust)
+QUANTDESK_NATIVE=0 uv run pytest       # force the Python reference for one run
+```
+
+`Backtester(..., implementation=...)` and `block_bootstrap(..., implementation=...)`
+take `"auto"` (default: Rust if importable, else Python), `"python"` or `"native"`
+(Rust, or an error: an explicit request never falls back silently).
+
+The kernels are a separate package (`quantdesk-native`) rather than part of the main
+one, so a plain install never needs a compiler. The Rust code is split into a
+pure-Rust crate (`native/core`, all the logic, tested with `cargo test`) and a thin
+PyO3 binding crate that only converts arguments and results.
+
+CI's `native` job checks formatting and clippy lints, runs the Rust unit tests, builds
+the extension into the locked environment, then runs the whole Python suite twice:
+once on the Rust path, where the equivalence tests are not allowed to skip, and once
+forced onto the reference path. The research workflows install without the extension,
+so every published study result is still produced by the Python reference.

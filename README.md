@@ -78,6 +78,12 @@ uv run quantdesk fetch       # download and verify hourly BTC/ETH bars (2017-08 
 uv run quantdesk dev         # run the development study, writes research/dev/
 ```
 
+Optional Rust kernels for the hourly engine loop and the block bootstrap (about 6x
+faster on a full study, results bit-identical to the Python reference, which stays the
+default when Rust is not installed): `uv sync --extra dev --extra native`, which needs a
+Rust toolchain. Why only those two, and how equality is tested:
+[docs/performance.md](docs/performance.md).
+
 `quantdesk freeze` and `quantdesk holdout` exist too, but the holdout is single-use by
 design: once `research/holdout/result.json` exists it will not run again, except for a
 correction of the same frozen rule requested beforehand in
@@ -95,8 +101,11 @@ src/quantdesk/
   backtest/   hourly event-driven engine, cost model, tax lots and tax model
   lab/        metrics, deflated Sharpe, block bootstrap, crash replays, trial log,
               dev/holdout split and lock, report writer
+native/       optional Rust kernels (PyO3 + maturin): core/ is pure Rust with its own
+              unit tests, src/lib.rs only binds it to Python
+benchmarks/   Rust vs Python benchmark on synthetic development-period data
 research/     committed outputs: trial log, data manifest, dev and holdout reports
-docs/         methodology and design notes
+docs/         methodology, design notes and performance
 ```
 
 ## Known limitations

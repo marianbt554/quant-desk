@@ -88,6 +88,12 @@ volatility targeting would trade a little every day and pay fees for nothing.
 **Rejected**: vectorised "signal times return" backtests. They are fast, but make it easy
 to lose track of when a price was known, and they cannot model stops, gaps, lots or tax.
 
+**Two implementations, one specification.** The hourly loop also exists in Rust, as an
+optional speed-up. The Python engine stays the reference; the Rust one has to give
+bit-identical fills, equity and tax on every test case, and the rule, the tax model and
+the liquidation are shared rather than duplicated. Details and benchmark:
+[performance.md](performance.md).
+
 ## 5. Costs and tax
 
 **Costs**: 0.40% per fill (an entry-level spot taker fee: every order is assumed to cross

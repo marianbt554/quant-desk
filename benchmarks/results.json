@@ -1,0 +1,44 @@
+{
+  "meta": {
+    "python": "3.13.18",
+    "machine": "x86_64",
+    "processor": "x86_64",
+    "cpus": 4,
+    "numpy": "2.5.5",
+    "pandas": "3.1.1",
+    "hourly_bars_per_symbol": 47112,
+    "median_speedup": 8.02567197272735
+  },
+  "rows": [
+    {
+      "task": "engine, one run: trend_ensemble_vt_stop",
+      "python_s": 1.0173213289999694,
+      "rust_s": 0.2150611409999783,
+      "speedup": 4.730381901024472
+    },
+    {
+      "task": "engine, one run: buy_and_hold",
+      "python_s": 0.6091454610000255,
+      "rust_s": 0.07589962099996228,
+      "speedup": 8.02567197272735
+    },
+    {
+      "task": "block bootstrap, 2,000 paths x 1,762 days",
+      "python_s": 1.453972254000064,
+      "rust_s": 0.08886299999994662,
+      "speedup": 16.361953276402296
+    },
+    {
+      "task": "block bootstrap, 20,000 paths x 1,762 days",
+      "python_s": 15.573351564999939,
+      "rust_s": 0.8662710200001129,
+      "speedup": 17.977458792281784
+    },
+    {
+      "task": "full development study (7 variants + checks)",
+      "python_s": 18.445461269999896,
+      "rust_s": 3.2411975990000883,
+      "speedup": 5.6909400635401965
+    }
+  ]
+}

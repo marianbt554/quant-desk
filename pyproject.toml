@@ -26,6 +26,12 @@ dev = [
     "scipy-stubs>=1.14",
     "ruff>=0.6",
 ]
+# Optional Rust kernels (needs a Rust toolchain to build). Without them, the same code
+# runs on the pure-Python reference implementation.
+native = ["quantdesk-native"]
+
+[tool.uv.sources]
+quantdesk-native = { path = "native" }
 
 [project.scripts]
 quantdesk = "quantdesk.cli:main"

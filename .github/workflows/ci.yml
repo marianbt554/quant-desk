@@ -37,6 +37,51 @@ jobs:
       - name: Tests
         run: uv run pytest --cov=quantdesk --cov-report=term-missing
 
+  # The optional Rust extension: lint it, run its Rust unit tests, build it into the
+  # locked environment, then run the whole Python suite on the Rust path. There the
+  # equivalence tests may not skip (QUANTDESK_REQUIRE_NATIVE), so a broken build fails.
+  # 3.11 and 3.13 because CPython's sum() over floats changed in 3.12, and the kernel
+  # has to match each one bit for bit.
+  native:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Rust toolchain (version pinned in native/rust-toolchain.toml)
+        working-directory: native
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustc --version
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            native/target
+          key: cargo-${{ runner.os }}-py${{ matrix.python }}-${{ hashFiles('native/Cargo.lock', 'native/rust-toolchain.toml') }}
+      - name: Rust format, lint and unit tests
+        working-directory: native
+        run: |
+          cargo fmt --all --check
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo test -p quantdesk-core --locked
+      - name: Build the extension and install (locked)
+        run: uv sync --frozen --extra dev --extra native
+      - name: Python tests on the Rust path
+        env:
+          QUANTDESK_REQUIRE_NATIVE: "1"
+        run: uv run pytest
+      - name: Python tests on the reference path (same environment)
+        env:
+          QUANTDESK_NATIVE: "0"
+        run: uv run pytest -q --ignore=tests/test_native_equivalence.py
+
   secrets:
     runs-on: ubuntu-latest
     steps:
