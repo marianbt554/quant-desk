@@ -80,7 +80,7 @@ uv run quantdesk dev         # run the development study, writes research/dev/
 
 Optional Rust kernels for the hourly engine loop and the block bootstrap (about 6x
 faster on a full study, results bit-identical to the Python reference, which stays the
-default when Rust is not installed): `uv sync --extra dev --extra native`, which needs a
+default when Rust is not installed): `uv sync --extra dev --group native`, which needs a
 Rust toolchain. Why only those two, and how equality is tested:
 [docs/performance.md](docs/performance.md).
 
