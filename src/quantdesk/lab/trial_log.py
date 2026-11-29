@@ -11,11 +11,15 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
+# Relative difference below which two Sharpe ratios of the same spec count as one result.
+SAME_RESULT_RTOL = 1e-12
 
 
 def spec_hash(spec: Mapping[str, Any]) -> str:
@@ -61,7 +65,14 @@ class TrialLog:
             (r for r in reversed(self.records()) if (r.spec_hash, r.period) == (h, period)),
             None,
         )
-        if latest is not None and (latest.sharpe_annual, latest.n_obs) == (sharpe_annual, n_obs):
+        # "Identical" allows for the last digits: NumPy picks vectorised code by CPU at run
+        # time, so the same code on another CI machine can move a Sharpe ratio by about
+        # 1e-15. That is not a new trial; any real code or data change moves it far more.
+        if (
+            latest is not None
+            and latest.n_obs == n_obs
+            and math.isclose(latest.sharpe_annual, sharpe_annual, rel_tol=SAME_RESULT_RTOL)
+        ):
             return latest
         rec = TrialRecord(
             variant=variant,
