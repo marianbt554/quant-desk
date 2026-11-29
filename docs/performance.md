@@ -72,6 +72,16 @@ operation order:
 - **Python's `min()` and `max()`** return the first argument on ties, which Rust's
   `f64::min` and `f64::max` do not promise.
 
+**Identical on the same machine, not across machines.** NumPy picks its vectorised
+code at run time from the CPU's instruction sets, and functions such as `np.log` give
+results that differ in the last digit between, say, an AVX-512 and an AVX2 machine.
+Measured here: the *Python reference alone*, run twice on the same data with AVX-512
+switched off the second time (`NPY_DISABLE_CPU_FEATURES`), gives fees of
+1057.5043459508872 and 1057.5043459508888. So "bit-identical" means: same inputs, same
+machine, same library versions. CI's research job runs on whatever CPU GitHub assigns,
+which is why rerunning unchanged code there can still change the 15th or 16th digit of
+a committed result.
+
 A tolerance would have been easier to reach, but it hides the kind of bug this lab
 exists to catch: an off-by-one-hour fill or a stop checked against the wrong bar can
 move results by less than a loose tolerance. If the two engines ever disagree, the
