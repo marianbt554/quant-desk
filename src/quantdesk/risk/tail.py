@@ -15,8 +15,8 @@ from scipy import stats
 
 
 def _clean(returns: pd.Series | np.ndarray) -> np.ndarray:
-    arr = np.asarray(returns, dtype=float)
-    arr = arr[np.isfinite(arr)]
+    raw = np.asarray(returns, dtype=float)
+    arr: np.ndarray = np.asarray(raw[np.isfinite(raw)], dtype=float)
     if arr.size == 0:
         raise ValueError("no finite returns")
     return arr
