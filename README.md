@@ -46,9 +46,17 @@ buy-and-hold BTC (and a 50/50 BTC/ETH mix).
 data, deflated Sharpe at least 0.95, worst drawdown within 25%, and a Sharpe ratio above
 buy-and-hold BTC. A rule that fails is dropped, not re-tuned on the same data.
 
-**Results**: see [`research/`](research/). The development study is produced by CI from
-the committed code, and the holdout is run once afterwards. Failures are reported in the
-same place and at the same length as successes.
+**Result: the rule failed and was dropped.** Both studies were produced by CI from the
+committed code; the holdout was run once, on a rule frozen in git beforehand.
+
+| Period | Rule CAGR | BTC CAGR | Rule Sharpe | BTC Sharpe | Rule max DD | BTC max DD | Deflated Sharpe |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Development 2018-03 to 2022-12 | 8.3% | 20.3% | 0.70 | 0.62 | 22% | 77% | 0.90 |
+| Holdout 2023-01 to 2026-10 | 6.2% | 49.5% | 0.53 | 1.10 | 16% | 53% | 0.81 |
+
+The rule cut drawdowns sharply in every crash tested, but it earned far less than holding
+Bitcoin and its slight risk-adjusted edge in development did not survive out of sample.
+Write-ups: [development](research/dev/FINDINGS.md), [holdout](research/holdout/FINDINGS.md).
 
 ## Quick start
 
