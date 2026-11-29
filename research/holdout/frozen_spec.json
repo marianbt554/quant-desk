@@ -1,0 +1,27 @@
+{
+  "frozen_after_dev_commit": "493072e",
+  "spec": {
+    "atr_window": 14,
+    "lookbacks": [
+      20,
+      50,
+      100,
+      200
+    ],
+    "max_loss_per_trade": 0.02,
+    "name": "trend_ensemble_vt_stop",
+    "rebalance_band": 0.05,
+    "rule": "TrendFollowing",
+    "signal": "sma_ensemble",
+    "stop_atr_mult": 3.0,
+    "symbols": [
+      "BTCUSDT",
+      "ETHUSDT"
+    ],
+    "take_profit_half_at_double": false,
+    "vol_target": 0.2,
+    "vol_window": 60
+  },
+  "spec_hash": "24ed0506dfa4217a",
+  "variant": "trend_ensemble_vt_stop"
+}
