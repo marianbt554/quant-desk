@@ -40,6 +40,19 @@ timestamps from milliseconds to microseconds in 2025, which the parser detects.
 stores a hash of the rule; the holdout command refuses to run if the code's rule differs
 or if a holdout result already exists.
 
+**Corrections.** One exception is allowed: if a bug is found in the engine after the
+holdout run, the *same frozen rule* may be re-run with the bug fixed. The correction has
+to be requested in `research/holdout/corrections.json`, with its reason, in a commit made
+before it runs. Each request runs once, the earlier run's outputs are archived next to the
+new ones, and `result.json` counts every run. A correction is not a new test: nothing
+about the rule changes, and the verdict cannot be upgraded by it (see below).
+
+**What the lock does not do.** It checks the rule's parameters, not the engine's code,
+and it can be re-armed by deleting files. The real guarantee is the git history: who
+committed what, and in which order. Also, the researcher knew what markets did in
+2023 to 2026 (the holdout crash windows were named before the freeze), so the holdout was
+untouched by the code but not unseen by the person choosing the rule.
+
 **Why this split**: the development period contains a full boom and bust (2017-18), a
 crash (March 2020), a bull market (2020-21) and a long bear market with two collapses
 (LUNA, FTX). The holdout has a recovery, a new high and several sharp sell-offs.
@@ -78,16 +91,45 @@ to lose track of when a price was known, and they cannot model stops, gaps, lots
 ## 5. Costs and tax
 
 **Costs**: 0.40% per fill (an entry-level spot taker fee: every order is assumed to cross
-the spread) plus 10 bp slippage per side. A sensitivity table shows results at a cheaper
-(0.10% + 5 bp) and a harsher (0.80% + 20 bp) setting.
+the spread) plus 10 bp slippage per side. That is about four times Binance's base spot fee
+of 0.10%, on purpose: Binance supplies the prices, but a retail account would trade at a
+higher-fee venue. A sensitivity table shows results at a cheaper (0.10% + 5 bp) and a
+harsher (0.80% + 20 bp) setting.
 
-**Tax**: FIFO lots, a simplified German private-sale model, settled each 31 December:
+**Tax**: FIFO lots and a simplified model of § 23 EStG (private sales), settled each
+31 December:
 
-- coins held more than a year are sold tax-free;
-- short-term gains and losses are netted per year;
-- below an exemption limit (600 up to 2023, 1,000 from 2024) no tax is due, but at or
-  above it the whole net gain is taxed: it is a cliff, not an allowance;
-- net losses carry forward.
+- coins held more than a year are sold tax-free, and losses on them do not count
+  (§ 23 (1) Satz 1 Nr. 2);
+- gains and losses on coins held a year or less are netted within the year
+  (§ 23 (3) Satz 7);
+- the exemption limit (*Freigrenze*) is tested on that year's net gain: gains are
+  tax-free if the year's total is *less than* 600 euros (up to 2023) or 1,000 euros (from
+  2024). At or above the limit the whole gain is taxed: it is a cliff, not an allowance
+  (§ 23 (3) Satz 5);
+- a net loss carries forward to later years' private-sale gains (§ 23 (3) Satz 8 with
+  § 10d).
+
+**Order of the limit and carried-forward losses.** The first version deducted carried
+losses first and then tested the limit. That is the wrong way round. The Federal Fiscal
+Court decided that the limit is tested on the year's own result *before* a loss from
+another year is deducted (BFH, judgment of 11 January 2005, IX R 27/04, BStBl. II 2005,
+433). The case concerned a loss carried back, and the same order is the standard reading
+for a loss carried forward. So:
+
+- a year's net gain below the limit is tax-free, and the carried-forward losses are kept
+  for later;
+- a year's net gain at or above the limit has the carried-forward losses deducted, and
+  the rest is taxed in full, even if the rest is below the limit.
+
+Example (2024, 30% rate): a net gain of 900 with 500 of losses carried in pays nothing and
+keeps the 500. A net gain of 1,500 with 1,000 carried in pays 30% of 500 = 150.
+
+Sources: § 23 EStG, <https://www.gesetze-im-internet.de/estg/__23.html>; BFH IX R 27/04
+(BStBl. II 2005, 433). This is a research model, not tax advice. It ignores loss carry-back,
+FX to euros and the filing date, and it uses one flat rate. The limit is a fixed amount,
+so after-tax results depend on account size (the simulation starts at 10,000): on a much
+larger account the limit matters less and tax costs the rule more.
 
 The flat personal rate is 30% by default, with 0% and 45% in the sensitivity table. Tax
 matters a lot for this comparison: buy-and-hold BTC held over a year pays no tax at all,
@@ -102,7 +144,9 @@ is above. Long-or-cash trend following has the best published evidence of any si
 in crypto (Liu and Tsyvinski 2021; Detzel et al. 2021). An ensemble of lookbacks is used
 because picking the single best lookback in hindsight is a form of overfitting.
 
-**Sizing**: `weight = 0.5 × signal × min(1, 20% / 60-day realised vol)`. Volatility
+**Sizing**: `weight = 0.5 × signal × min(1, 20% / 60-day realised vol)`. The 20% is
+the volatility of a *full* sleeve; each sleeve is half the capital, so each coin adds at
+most about 10% volatility to the portfolio (13% realised in total). Volatility
 targeting cuts exposure in wild markets. It reliably reduces tail risk; its return benefit
 is disputed out of sample (Cederburg et al. 2020), so it is treated as risk control, not as
 an edge.
@@ -118,14 +162,27 @@ snooping; Sullivan, Timmermann and White 1999).
 
 ## 7. Judging a result
 
-- **Benchmark**: buy-and-hold BTC, with the same fees and tax. Also a 50/50 BTC/ETH mix.
+- **Benchmark**: buy-and-hold BTC, with the same fees and tax. The registered pass bar
+  compares against BTC. The 50/50 BTC/ETH mix holds the same two coins as the rule, so
+  it is the fairer comparison, and the report shows it next to the bar.
+- **Risk-matched baseline**: a constant weight in BTC (and in the mix) with the rest in
+  cash, scaled to the rule's volatility. It asks whether the rule's timing added anything
+  beyond simply holding less. Without it, a low-exposure rule always "cuts drawdowns" next
+  to a fully invested benchmark. The weight uses the whole period's volatility, so it is
+  chosen with hindsight, and it is rebalanced daily at no cost.
 - **Metrics**: CAGR after costs and tax, after-tax liquidation CAGR, volatility, Sharpe and
-  Sortino (zero risk-free rate, 365 days), worst drawdown, worst 30-day return, CVaR of
-  30-day returns.
-- **Deflated Sharpe ratio**: the probability that the true Sharpe is above zero, after
-  accounting for the number of variants tried, the spread of their Sharpe ratios, the
-  sample length, skew and fat tails. It is computed from every distinct development trial
-  in `research/trial_log.jsonl`. Adding variants raises the bar for all of them.
+  Sortino (zero risk-free rate, 365 days; cash earns nothing, which understates a rule
+  that sits mostly in cash by roughly the money-market rate times its cash share),
+  worst drawdown, worst 30-day return, CVaR of 30-day returns.
+- **Probabilistic Sharpe ratio (PSR)**: the probability that the true Sharpe is above
+  zero, allowing for sample length, skew and fat tails. For a rule fixed before any
+  result, as the primary was, this is the relevant test.
+- **Deflated Sharpe ratio**: the PSR with the bar raised for the number of variants tried
+  and the spread of their Sharpe ratios. It is computed from every distinct development
+  trial in `research/trial_log.jsonl`. Adding variants raises the bar for all of them. It
+  is stricter than the PSR, and the registered pass bar uses it. The seven variants are
+  highly correlated, so the effective number of trials is below seven and the DSR is
+  somewhat too harsh.
 - **Block bootstrap**: 2,000 stationary-bootstrap paths with a mean block of 7 days,
   resampling the strategy and the benchmark on the same days. It answers "how often does
   the rule beat buy-and-hold if history had been shuffled a bit?"

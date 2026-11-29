@@ -4,6 +4,10 @@ Defaults are deliberately pessimistic for a small retail account on a spot excha
 the taker fee of an entry-level tier (every order is assumed to cross the spread) and a
 fixed slippage per side for the half-spread plus market impact on BTC and ETH.
 Parameters are explicit so the lab can show how sensitive a result is to them.
+
+0.40% is about four times Binance's base spot fee of 0.10%. That is on purpose: the
+prices come from Binance, but the rule would be traded by a retail account at a
+higher-fee venue. The sensitivity table also shows 0.10% plus 5 bp.
 """
 
 from __future__ import annotations

@@ -49,7 +49,14 @@ class HoldoutLockError(RuntimeError):
 
 @dataclass(frozen=True)
 class HoldoutLock:
-    """A frozen spec file plus a result file. The result may be written only once."""
+    """A frozen spec file plus a result file that records every run of the holdout.
+
+    The holdout runs once. The only exception is a *correction*: the same frozen rule,
+    unchanged, re-run because a bug was found in the engine. A correction must be
+    requested in `corrections.json` (committed, with its reason) before it runs, each
+    request runs at most once, and `result.json` counts every run, so nobody can quietly
+    look again. A correction is not a new test of a new idea: that needs new data.
+    """
 
     directory: Path
 
@@ -60,6 +67,10 @@ class HoldoutLock:
     @property
     def result_path(self) -> Path:
         return self.directory / "result.json"
+
+    @property
+    def corrections_path(self) -> Path:
+        return self.directory / "corrections.json"
 
     def freeze(self, variant: str, spec: dict[str, Any], dev_commit: str) -> None:
         if self.spec_path.exists():
@@ -81,14 +92,52 @@ class HoldoutLock:
             raise HoldoutLockError("frozen spec was edited after freezing")
         return str(payload["variant"]), dict(payload["spec"])
 
-    def check_can_run(self) -> None:
+    def runs(self) -> list[dict[str, Any]]:
+        """Every holdout run so far, oldest first."""
+        if not self.result_path.exists():
+            return []
+        payload = json.loads(self.result_path.read_text())
+        if "runs" in payload:
+            return list(payload["runs"])
+        # the first format held a single run
+        return [{"run": 1, "kind": "original", **payload}]
+
+    def corrections(self) -> list[dict[str, Any]]:
+        if not self.corrections_path.exists():
+            return []
+        return list(json.loads(self.corrections_path.read_text()))
+
+    def pending_correction(self) -> dict[str, Any] | None:
+        done = {r.get("correction_id") for r in self.runs()}
+        todo = [c for c in self.corrections() if c["id"] not in done]
+        if len(todo) > 1:
+            raise HoldoutLockError("more than one pending correction; run them one at a time")
+        return todo[0] if todo else None
+
+    def check_can_run(self) -> dict[str, Any] | None:
+        """Raise unless a run is allowed. Return the correction being run, if any."""
         self.load_frozen()
-        if self.result_path.exists():
+        if not self.runs():
+            return None
+        correction = self.pending_correction()
+        if correction is None:
             raise HoldoutLockError(
                 "the holdout has already been run; its result stands. A new rule needs "
                 "new unseen data, not a second look at this period."
             )
+        return correction
 
     def record(self, result: dict[str, Any]) -> None:
-        self.check_can_run()
-        self.result_path.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
+        correction = self.check_can_run()
+        runs = self.runs()
+        entry: dict[str, Any] = {"run": len(runs) + 1, **result}
+        if correction is None:
+            entry["kind"] = "original"
+        else:
+            entry |= {
+                "kind": "correction",
+                "correction_id": correction["id"],
+                "reason": correction["reason"],
+            }
+        payload = {"holdout_runs": len(runs) + 1, "runs": [*runs, entry]}
+        self.result_path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n")

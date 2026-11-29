@@ -129,6 +129,9 @@ class Backtester:
         year_reals: list[Realisation] = []
         pending: dict[str, Decision] | None = None
         pending_time: pd.Timestamp | None = None
+        # the last 31 December settlement: (day, its realisations, carry-forward going in)
+        settled: tuple[pd.Timestamp, list[Realisation], float] | None = None
+        settled_due = 0.0
         eq_rows: dict[pd.Timestamp, float] = {}
         exp_rows: dict[pd.Timestamp, float] = {}
         # plain dicts of (open, high, low, close) per hour: far faster than DataFrame lookups
@@ -185,14 +188,21 @@ class Backtester:
                     todo = pending
                     opens = {s: bars[s][t][0] for s in syms if t in bars[s]}
                     if len(opens) == len(syms):
+                        # The take-profit reserve is held outside `cash`, so `capital`
+                        # already excludes it: it must not be subtracted a second time.
                         capital = cash + holdings_value(opens)
-                        trading_capital = capital - reserve
-                        order = sorted(syms, key=lambda s: todo[s].target_weight)  # sells first
+                        cur = {
+                            s: pos[s].book.qty * opens[s] / capital if capital > 0 else 0.0
+                            for s in syms
+                        }
+                        # Sells strictly before buys, so a buy can use the cash a sell frees
+                        # in the same rebalance. Sorting by target weight did not ensure it.
+                        order = sorted(syms, key=lambda s: todo[s].target_weight - cur[s])
                         for s in order:
                             dec = todo[s]
                             px = opens[s]
                             held = pos[s].book.qty
-                            cur_w = held * px / trading_capital if trading_capital > 0 else 0.0
+                            cur_w = cur[s]
                             tgt_w = dec.target_weight
                             opening = held == 0 and tgt_w > 0
                             closing = held > 0 and tgt_w == 0
@@ -202,10 +212,10 @@ class Backtester:
                             ):
                                 pass
                             elif tgt_w < cur_w:
-                                qty = held if closing else (cur_w - tgt_w) * trading_capital / px
+                                qty = held if closing else (cur_w - tgt_w) * capital / px
                                 cash += sell(s, min(qty, held), px, t, "rebalance")
                             elif tgt_w > cur_w:
-                                buy(s, (tgt_w - cur_w) * trading_capital, px, t)
+                                buy(s, (tgt_w - cur_w) * capital, px, t)
                             if pos[s].book.qty > 0:
                                 st = pos[s].state
                                 if not st.in_position:
@@ -243,6 +253,12 @@ class Backtester:
                     if stop_hit and stop is not None:
                         cash += sell(s, p.book.qty, min(o, stop), t, "stop")
                         p.state, p.took_profit = FLAT, False
+                        # A stop that fires before yesterday's order has filled cancels
+                        # that order: it was decided for a position that no longer
+                        # exists. Re-entry waits for the rule's next decision, which
+                        # sees the flat position.
+                        if pending is not None and s in pending:
+                            pending = {**pending, s: Decision(0.0, None)}
 
                 for s in syms:
                     if t in bars[s]:
@@ -258,7 +274,9 @@ class Backtester:
                         True, st.entry_time, max(st.peak_close, c), st.stop
                     )
             if day.month == 12 and day.day == 31:
+                settled = (day, list(year_reals), carry)
                 due, carry = cfg.tax.tax_for_year(day.year, year_reals, carry)
+                settled_due = due
                 cash -= due
                 tax_paid += due
                 year_reals = []
@@ -295,7 +313,15 @@ class Backtester:
                     clone.buy(lot.qty, lot.unit_cost, lot.acquired)
                 liq_reals.extend(clone.sell(b.qty, (gross - fee) / b.qty, final_day))
                 liq_cash += gross - fee
-        due, _ = cfg.tax.tax_for_year(final_day.year, year_reals + liq_reals, carry)
+        if settled is not None and settled[0] == final_day:
+            # The run ends on 31 December, after that year's tax was settled. Recompute
+            # the year with the liquidation included and charge only the difference, so
+            # the year's exemption limit is applied once, not twice.
+            _, settled_reals, carry_in = settled
+            total, _ = cfg.tax.tax_for_year(final_day.year, settled_reals + liq_reals, carry_in)
+            due = total - settled_due
+        else:
+            due, _ = cfg.tax.tax_for_year(final_day.year, year_reals + liq_reals, carry)
         liq_value = liq_cash - due
 
         equity_s = pd.Series(eq_rows, name="equity").sort_index()

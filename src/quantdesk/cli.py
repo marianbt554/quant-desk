@@ -94,13 +94,21 @@ def cmd_freeze(args: argparse.Namespace) -> int:
 
 def cmd_holdout(args: argparse.Namespace) -> int:
     lock = HoldoutLock(ROOT / "research" / "holdout")
-    lock.check_can_run()
+    correction = lock.check_can_run()
     variant, frozen = lock.load_frozen()
     current = TrendFollowing(PRIMARY).spec()
     if spec_hash(current) != spec_hash(frozen) or variant != PRIMARY.name:
         print("the primary rule in code differs from the frozen spec; refusing", file=sys.stderr)
         return 2
     out = ROOT / "research" / "holdout"
+    if correction is not None:
+        # keep the earlier run's outputs next to the new ones, never overwrite them
+        archive = out / f"run{len(lock.runs())}"
+        archive.mkdir(parents=True, exist_ok=False)
+        for name in ("report.md", "metrics.json", "equity.csv"):
+            if (out / name).exists():
+                (out / name).rename(archive / name)
+        print(f"correction run {correction['id']}: {correction['reason']}")
     rc = _study(HOLDOUT, (PRIMARY,), HOLDOUT_CRASHES, out, HOLDOUT.start)
     lock.record({"commit": _git_commit(), "metrics_file": "metrics.json"})
     return rc

@@ -54,15 +54,15 @@ class TrialLog:
         code_version: str,
     ) -> TrialRecord:
         h = spec_hash(spec)
-        for old in self.records():
-            # an identical spec re-run with identical results is not a new trial
-            if (old.spec_hash, old.period, old.sharpe_annual, old.n_obs) == (
-                h,
-                period,
-                sharpe_annual,
-                n_obs,
-            ):
-                return old
+        # An identical spec re-run with identical results is not a new trial. Compare
+        # with the *latest* record for this spec only: `distinct_trials` reads the latest,
+        # so after a code change and a revert, the reverted result must be appended again.
+        latest = next(
+            (r for r in reversed(self.records()) if (r.spec_hash, r.period) == (h, period)),
+            None,
+        )
+        if latest is not None and (latest.sharpe_annual, latest.n_obs) == (sharpe_annual, n_obs):
+            return latest
         rec = TrialRecord(
             variant=variant,
             spec_hash=h,

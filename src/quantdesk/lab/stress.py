@@ -49,17 +49,34 @@ class WindowResult:
     benchmark_return: float
     strategy_max_dd: float
     benchmark_max_dd: float
+    start: pd.Timestamp  # first day actually in the data (may be after the window start)
+    end: pd.Timestamp
+    clipped: bool  # True if the data did not cover the whole window
+    baseline_return: float = float("nan")  # risk-matched constant-weight baseline
+    baseline_max_dd: float = float("nan")
 
 
 def replay(
-    strategy_equity: pd.Series, benchmark_equity: pd.Series, windows: tuple[CrashWindow, ...]
+    strategy_equity: pd.Series,
+    benchmark_equity: pd.Series,
+    windows: tuple[CrashWindow, ...],
+    baseline_equity: pd.Series | None = None,
 ) -> list[WindowResult]:
+    """Return and drawdown in each window. Windows the data only partly covers are kept
+    but flagged `clipped`, with the dates actually used, so a short window is never
+    passed off as the whole episode."""
     out = []
     for w in windows:
         s = strategy_equity.loc[w.start : w.end]
         b = benchmark_equity.loc[w.start : w.end]
         if len(s) < 2 or len(b) < 2:
             continue
+        a, z = pd.Timestamp(s.index[0]), pd.Timestamp(s.index[-1])
+        base_ret, base_dd = float("nan"), float("nan")
+        if baseline_equity is not None:
+            x = baseline_equity.loc[w.start : w.end]
+            if len(x) >= 2:
+                base_ret, base_dd = float(x.iloc[-1] / x.iloc[0] - 1), max_drawdown(x)
         out.append(
             WindowResult(
                 w.name,
@@ -67,6 +84,11 @@ def replay(
                 float(b.iloc[-1] / b.iloc[0] - 1),
                 max_drawdown(s),
                 max_drawdown(b),
+                start=a,
+                end=z,
+                clipped=bool(a.normalize() > w.start or z.normalize() < w.end),
+                baseline_return=base_ret,
+                baseline_max_dd=base_dd,
             )
         )
     return out

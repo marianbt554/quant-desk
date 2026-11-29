@@ -14,7 +14,7 @@ from quantdesk.backtest.tax import GermanPrivateSaleTax
 from quantdesk.lab.bootstrap import BootstrapSummary, block_bootstrap
 from quantdesk.lab.metrics import Performance, daily_returns, performance
 from quantdesk.lab.splits import Period
-from quantdesk.lab.stats import annual_to_period_sharpe, deflated_sharpe
+from quantdesk.lab.stats import annual_to_period_sharpe, deflated_sharpe, probabilistic_sharpe
 from quantdesk.lab.stress import CrashWindow, WindowResult, inject_gap, replay
 from quantdesk.lab.trial_log import TrialLog
 from quantdesk.risk.volatility import CRYPTO_PERIODS_PER_YEAR
@@ -31,6 +31,7 @@ class VariantResult:
     perf: Performance
     after_tax_liquidation_cagr: float
     deflated_sharpe: float = float("nan")
+    probabilistic_sharpe: float = float("nan")  # P(true Sharpe > 0), no selection correction
     n_trades: int = 0
     n_stops: int = 0
     fees_paid: float = 0.0
@@ -52,6 +53,37 @@ class PassBar:
         return all(asdict(self).values())
 
 
+@dataclass(frozen=True)
+class RiskMatchedBaseline:
+    """A constant weight in a benchmark, rest in cash, scaled to the rule's volatility.
+
+    It answers "did the rule's timing add anything beyond simply holding less?". The
+    weight uses the whole period's realised volatility of both series, so it is chosen
+    with hindsight, and it is rebalanced daily at no cost. Both choices flatter the
+    baseline slightly. Its Sharpe equals the benchmark's (scaling does not change it), so
+    the comparison is on return and drawdown at equal risk.
+    """
+
+    benchmark: str
+    weight: float
+    cagr: float
+    sharpe: float
+    max_drawdown: float
+    equity: pd.Series = field(repr=False)
+
+
+def risk_matched_baseline(
+    rule_equity: pd.Series, bench_equity: pd.Series, name: str
+) -> RiskMatchedBaseline:
+    rule_r = daily_returns(rule_equity)
+    bench_r = daily_returns(bench_equity).reindex(rule_r.index).fillna(0.0)
+    w = float(rule_r.std(ddof=1) / bench_r.std(ddof=1))
+    eq = (1.0 + w * bench_r).cumprod() * float(rule_equity.iloc[0])
+    eq = pd.concat([rule_equity.iloc[:1], eq])
+    p = performance(eq)
+    return RiskMatchedBaseline(name, w, p.cagr, p.sharpe, p.max_drawdown, eq)
+
+
 @dataclass
 class StudyReport:
     period: str
@@ -62,6 +94,8 @@ class StudyReport:
     primary: str
     n_trials: int
     pass_bar: PassBar
+    beats_btc_eth_mix_risk_adjusted: bool  # reported next to the registered bar, not in it
+    baselines: list[RiskMatchedBaseline]
     bootstrap: BootstrapSummary
     crashes: list[WindowResult]
     gap_test: dict[str, Any]
@@ -121,6 +155,11 @@ def run_study(
     for s, df in hourly.items():
         if df.index[-1] >= end + pd.Timedelta(days=1):
             raise ValueError(f"{s} has bars after the period end: truncate before running")
+        if df.index[-1] < end:
+            raise ValueError(
+                f"{s} data ends {df.index[-1]:%Y-%m-%d %H:%M}, before the period end "
+                f"{end:%Y-%m-%d}: the study would silently cover a shorter period"
+            )
 
     def run(
         strategy: Any, config: EngineConfig = cfg, data: dict[str, pd.DataFrame] = hourly
@@ -171,12 +210,16 @@ def run_study(
     # deflated Sharpe uses every distinct development trial ever logged
     trial_srs = list(trial_log.distinct_trials("dev").values())
     for vr in variants:
+        sr = annual_to_period_sharpe(vr.perf.sharpe, CRYPTO_PERIODS_PER_YEAR)
         vr.deflated_sharpe = deflated_sharpe(
-            annual_to_period_sharpe(vr.perf.sharpe, CRYPTO_PERIODS_PER_YEAR),
+            sr,
             vr.perf.n_days,
             trial_srs if trial_srs else [vr.perf.sharpe],
             skew=vr.perf.skew,
             kurtosis=vr.perf.kurtosis,
+        )
+        vr.probabilistic_sharpe = probabilistic_sharpe(
+            sr, 0.0, vr.perf.n_days, skew=vr.perf.skew, kurtosis=vr.perf.kurtosis
         )
 
     prim = next(v for v in variants if v.name == primary)
@@ -189,14 +232,22 @@ def run_study(
     )
 
     prim_res = results[primary]
+    baselines = [
+        risk_matched_baseline(prim_res.equity, bh_btc.equity, "buy_and_hold_btc"),
+        risk_matched_baseline(prim_res.equity, bh_mix.equity, "buy_and_hold_btc_eth"),
+    ]
     boot = block_bootstrap(
         daily_returns(prim_res.equity), daily_returns(bh_btc.equity), n_paths=n_boot
     )
-    crash_rows = replay(prim_res.equity, bh_btc.equity, crashes)
+    crash_rows = replay(
+        prim_res.equity, bh_btc.equity, crashes, baseline_equity=baselines[0].equity
+    )
 
     # gap test: a 30% gap on both coins on the day the rule was most invested
     prim_spec = next(s for s in specs if s.name == primary)
-    peak_day = pd.Timestamp(prim_res.exposure.index[int(np.argmax(prim_res.exposure.to_numpy()))])
+    # the gap lands the day after the peak, so the last day cannot be the peak day
+    exposure = prim_res.exposure.iloc[:-1]
+    peak_day = pd.Timestamp(exposure.index[int(np.argmax(exposure.to_numpy()))])
     gap_at = peak_day + pd.Timedelta(days=1, hours=6)
     gapped = {s: inject_gap(df, gap_at, 0.30) for s, df in hourly.items()}
     g = run(TrendFollowing(prim_spec), data=gapped)
@@ -247,6 +298,8 @@ def run_study(
         primary=primary,
         n_trials=len(trial_srs),
         pass_bar=pass_bar,
+        beats_btc_eth_mix_risk_adjusted=prim.perf.sharpe > benchmarks[1].perf.sharpe,
+        baselines=baselines,
         bootstrap=boot,
         crashes=crash_rows,
         gap_test=gap_test,

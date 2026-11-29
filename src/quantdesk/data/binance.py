@@ -12,6 +12,7 @@ survivorship-free universe needs (see `universe.py`).
 from __future__ import annotations
 
 import hashlib
+import http.client
 import io
 import json
 import time
@@ -61,7 +62,9 @@ def _get(url: str, retries: int = 4) -> bytes:
                 raise FileNotFoundError(url) from e
             if attempt == retries - 1:
                 raise
-        except urllib.error.URLError:
+        except (OSError, http.client.HTTPException):
+            # URLError, read timeouts and connection resets are all OSErrors;
+            # IncompleteRead (a body cut off mid-transfer) is an HTTPException
             if attempt == retries - 1:
                 raise
         time.sleep(2**attempt)
@@ -119,14 +122,19 @@ def load_symbol(
 ) -> pd.DataFrame:
     """Load (and download if needed) a symbol's bars for the given months.
 
-    Months before the pair was listed are skipped. If `manifest` is given, every file's
+    Months before the pair was listed are skipped; a missing month after that is an
+    error. If `manifest` is given, every file's
     hash is checked against it (or added to it when new).
     """
-    frames = []
+    frames: list[pd.DataFrame] = []
     for m in months:
         try:
             path, digest = fetch_month(symbol, interval, m, cache_dir)
         except FileNotFoundError:
+            if frames:
+                # a gap after the first month that exists is missing data, not a
+                # listing date: fail loudly rather than return a shorter history
+                raise FileNotFoundError(f"{symbol} {m} is missing after earlier months") from None
             continue
         key = path.name
         if manifest is not None:

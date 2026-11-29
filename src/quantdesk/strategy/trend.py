@@ -43,7 +43,10 @@ class TrendSpec:
     symbols: tuple[str, ...] = ("BTCUSDT", "ETHUSDT")
     lookbacks: tuple[int, ...] = (20, 50, 100, 200)
     signal: str = "sma_ensemble"  # or "tsmom" (sign of the lookback return)
-    vol_target: float | None = 0.20  # annualised, per sleeve; None = no vol targeting
+    # Annualised volatility of a *full* sleeve; None = no vol targeting. Each sleeve is
+    # 1/N of capital, so with two coins each one adds at most 10% volatility to the
+    # portfolio, and the 2% stop-loss cap can shrink it further (realised: about 13%).
+    vol_target: float | None = 0.20
     vol_window: int = 60
     stop_atr_mult: float | None = 3.0  # None = no stop
     atr_window: int = 14

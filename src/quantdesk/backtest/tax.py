@@ -1,19 +1,32 @@
 """Tax lots and a simplified model of German private-sale tax on crypto.
 
-Model (simplified, not tax advice):
+Model (simplified, not tax advice), following § 23 EStG:
 - Coins are matched first-in, first-out.
-- A sale of coins held for more than one year is tax-free.
-- Gains and losses on coins held one year or less are netted per calendar year.
-- If the year's net gain (after loss carry-forward) is below an exemption threshold,
-  no tax is due; at or above it, the whole net gain is taxed at the personal rate
-  (it is an exemption limit, not an allowance). The threshold was 600 up to 2023 and
-  1,000 from 2024.
+- A sale of coins held for more than one year is tax-free (§ 23 (1) Nr. 2), and so is
+  any loss on such coins: it does not enter the netting.
+- Gains and losses on coins held one year or less are netted within the calendar year
+  (§ 23 (3) Satz 7).
+- The exemption limit (Freigrenze, § 23 (3) Satz 5) is tested on that year's net gain
+  *before* any loss carried in from other years. If the net gain is below the limit, it
+  is tax-free and the carried-forward losses are left untouched. If it is at or above
+  the limit, carried-forward losses are deducted first (§ 23 (3) Satz 8 with § 10d) and
+  the rest is taxed in full, even if the rest is below the limit. It is a limit, not an
+  allowance. The order follows BFH, judgment of 11 January 2005, IX R 27/04, BStBl. II
+  2005, 433, which decided it for losses carried back; the same order is the standard
+  reading for losses carried forward.
+- The limit is "less than 600 euros" up to 2023 and "less than 1,000 euros" from 2024.
 - A net loss is carried forward to later years' short-term gains.
+
+Sources: § 23 EStG (https://www.gesetze-im-internet.de/estg/__23.html) and the BFH
+judgment above. See docs/methodology.md.
 
 Known simplifications, stated so nobody mistakes this for a tax engine:
 - Amounts are in the quote currency (USDT) and FX to EUR is ignored.
 - Tax is charged on 31 December rather than when the return is filed.
 - The personal rate is one flat number.
+- Losses are only carried forward. § 10d also allows carrying a loss back one year,
+  which the model ignores. That changes when a loss is used, and can change the total.
+- The model is for one person's account.
 """
 
 from __future__ import annotations
@@ -80,10 +93,13 @@ class LotBook:
         if qty > self.qty * (1 + 1e-9):
             raise ValueError("cannot sell more than held (no shorting)")
         out: list[Realisation] = []
+        # A sale of (almost) everything held closes the book exactly. Without this, float
+        # rounding leaves dust lots behind and the position looks open when it is not.
+        full_close = qty >= self.qty * (1 - 1e-9)
         remaining = qty
-        while remaining > 1e-15 and self.lots:
+        while self.lots and (full_close or remaining > 0):
             lot = self.lots[0]
-            take = min(lot.qty, remaining)
+            take = lot.qty if full_close else min(lot.qty, remaining)
             out.append(
                 Realisation(
                     when=when,
@@ -96,7 +112,7 @@ class LotBook:
             )
             lot.qty -= take
             remaining -= take
-            if lot.qty <= 1e-15:
+            if full_close or lot.qty <= 1e-12 * (lot.qty + take):
                 self.lots.popleft()
         return out
 
@@ -115,18 +131,21 @@ class GermanPrivateSaleTax:
     def tax_for_year(
         self, year: int, realisations: list[Realisation], carry_forward: float
     ) -> tuple[float, float]:
-        """Return (tax due, new loss carry-forward) for one calendar year."""
+        """Return (tax due, new loss carry-forward) for one calendar year.
+
+        The exemption limit is tested on the year's own net gain, before carried-in
+        losses are deducted (BFH IX R 27/04). Below the limit nothing is due and the
+        carry-forward is not used up.
+        """
         if carry_forward < 0:
             raise ValueError("carry_forward is a positive amount of unused losses")
         net = self.short_term_net(realisations)
         if net <= 0:
             return 0.0, carry_forward - net
+        if net < self.threshold(year):
+            return 0.0, carry_forward
         used = min(carry_forward, net)
-        taxable = net - used
-        cf = carry_forward - used
-        if taxable < self.threshold(year):
-            return 0.0, cf
-        return taxable * self.rate, cf
+        return (net - used) * self.rate, carry_forward - used
 
 
 NO_TAX = GermanPrivateSaleTax(rate=0.0)
