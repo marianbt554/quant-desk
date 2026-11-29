@@ -21,11 +21,12 @@ handled explicitly, and most are enforced by a test.
 | **Lookahead bias** (using data you would not have had) | The rule sees day D only after D closes; orders fill at a later bar's open. A test perturbs all future prices and checks past equity is unchanged. Indicators are checked for causality by recomputing on truncated history. | `backtest/engine.py`, `tests/test_engine.py` |
 | **Unrealistic stops** (daily bars hide what happened inside the day) | Stops are checked on hourly highs and lows. A gap through the stop fills at the bar's open, not the stop. If one bar touches both the stop and a profit target, the stop is assumed to have hit first. | `backtest/engine.py` |
 | **Ignoring costs** | 0.40% taker fee plus 10 bp slippage per side by default, with a sensitivity table at half and double. | `backtest/costs.py` |
-| **Ignoring tax** | FIFO tax lots, a simplified German private-sale model (gains on coins held over a year are tax-free, short-term gains are taxed above an exemption limit, losses carry forward), tax paid every 31 December, plus an after-tax liquidation value. | `backtest/tax.py` |
+| **Ignoring tax** | FIFO tax lots and a simplified model of § 23 EStG: gains on coins held over a year are tax-free; short-term gains are taxed in full once the year's net gain reaches the exemption limit, tested before carried-forward losses are deducted (BFH IX R 27/04); losses carry forward; tax is paid every 31 December, plus an after-tax liquidation value. | `backtest/tax.py` |
 | **Overfitting by trying many variants** | Every variant run is appended to a committed trial log. The deflated Sharpe ratio (Bailey and López de Prado 2014) discounts results by the number and spread of variants tried, and for fat tails. | `lab/trial_log.py`, `lab/stats.py` |
 | **Peeking at the test set** | Rules are developed on 2017-08 to 2022-12 only; data after that is cut off before anything runs. The rule is then frozen in git and run once on 2023-01 to 2026-10. The code refuses a second holdout run or a rule that differs from the frozen spec. | `lab/splits.py` |
 | **Survivorship bias** | The universe is chosen by a rule that could have been applied at the time (the two largest coins in August 2017). A point-in-time universe with delisted coins (LUNA, FTT) is in place for later multi-coin tests. | `data/universe.py` |
 | **Luck in a single history** | A stationary block bootstrap (weekly blocks) resamples the strategy and its benchmark together, giving ranges instead of one number. | `lab/bootstrap.py` |
+| **Crediting timing for what is really low exposure** | A constant weight in the benchmark, scaled to the rule's volatility, is reported next to every result and every crash window. | `lab/experiment.py` |
 | **Crash risk hidden by averages** | Named crash windows are replayed (COVID, LUNA, FTX and others), and a synthetic 30% gap is injected to show what stops cannot protect against. | `lab/stress.py` |
 | **Backtest and live code drifting apart** | A rule is two pure functions, `indicators()` and `decide()`. The engine and the live signal command call the same ones. | `strategy/base.py` |
 | **Unverifiable data** | Binance public data is checked against each file's SHA-256 checksum, and the hashes are committed, so a re-run can prove it used identical data. | `data/binance.py` |
@@ -47,16 +48,25 @@ data, deflated Sharpe at least 0.95, worst drawdown within 25%, and a Sharpe rat
 buy-and-hold BTC. A rule that fails is dropped, not re-tuned on the same data.
 
 **Result: the rule failed and was dropped.** Both studies were produced by CI from the
-committed code; the holdout was run once, on a rule frozen in git beforehand.
+committed code; the holdout rule was frozen in git beforehand.
 
-| Period | Rule CAGR | BTC CAGR | Rule Sharpe | BTC Sharpe | Rule max DD | BTC max DD | Deflated Sharpe |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Development 2018-03 to 2022-12 | 8.3% | 20.3% | 0.70 | 0.62 | 22% | 77% | 0.90 |
-| Holdout 2023-01 to 2026-10 | 6.2% | 49.5% | 0.53 | 1.10 | 16% | 53% | 0.81 |
+| Period | Rule CAGR | BTC CAGR | BTC/ETH CAGR | Rule Sharpe | BTC Sharpe | BTC/ETH Sharpe | Rule max DD | BTC max DD | Deflated Sharpe |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Development 2018-03 to 2022-12 | 8.2% | 20.3% | 24.1% | 0.69 | 0.62 | 0.68 | 21% | 77% | 0.90 |
+| Holdout 2023-01 to 2026-10 | 6.2% | 49.5% | 36.3% | 0.53 | 1.10 | 0.88 | 16% | 53% | 0.81 |
 
-The rule cut drawdowns sharply in every crash tested, but it earned far less than holding
-Bitcoin and its slight risk-adjusted edge in development did not survive out of sample.
-Write-ups: [development](research/dev/FINDINGS.md), [holdout](research/holdout/FINDINGS.md).
+The rule's drawdowns were far smaller than buy-and-hold's, but **mostly because it held
+little** (12% of capital on average in development, 21% in the holdout), not because of its
+timing. Next to a constant position in the same coins scaled to the same volatility (a
+baseline chosen with hindsight), it was about even in development and well behind in the
+holdout (6.2% a year against 14.2% for risk-matched BTC). Its small risk-adjusted edge in
+development did not survive out of sample.
+
+An independent code review later found six engine bugs and a reversed tax rule. They were
+fixed, and the same frozen rule was re-run on the holdout as a pre-registered *correction*,
+counted as a second run, not a new test. The numbers above are from the fixed code; the
+verdict did not change. Write-ups: [development](research/dev/FINDINGS.md),
+[holdout](research/holdout/FINDINGS.md).
 
 ## Quick start
 
@@ -69,7 +79,9 @@ uv run quantdesk dev         # run the development study, writes research/dev/
 ```
 
 `quantdesk freeze` and `quantdesk holdout` exist too, but the holdout is single-use by
-design: once `research/holdout/result.json` exists it will not run again.
+design: once `research/holdout/result.json` exists it will not run again, except for a
+correction of the same frozen rule requested beforehand in
+`research/holdout/corrections.json`.
 
 ## Layout
 
@@ -92,7 +104,8 @@ docs/         methodology and design notes
 - Prices are in USDT and FX to EUR is ignored, including in the tax model.
 - The tax model is a simplification for research, not tax advice. Its exemption limit is
   a fixed amount, so results depend on account size (the simulation starts at 10,000).
-- Cash earns nothing in the simulation, which slightly flatters buy-and-hold.
+- Cash earns nothing in the simulation. That understates a rule that sits mostly in cash:
+  by very roughly 2 points a year in the 2023 to 2026 holdout.
 - Binance prices stand in for the exchange the rule would actually trade on.
 - Crypto history is short. 2017 to 2026 contains only two or three full cycles, so even a
   passing result is weak evidence on its own; paper trading comes next.

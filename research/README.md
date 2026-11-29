@@ -9,7 +9,7 @@ can be traced to a commit.
 | `data_manifest.json` | `quantdesk fetch` | SHA-256 of every market data file used. |
 | `dev/` | `research-dev` workflow | Development-period study (2017-08 to 2022-12): report, metrics, daily equity. |
 | `holdout/frozen_spec.json` | `quantdesk freeze` | The rule frozen before the holdout, with its hash. |
-| `holdout/` | `research-holdout` workflow | The single out-of-sample run (2023-01 to 2026-10). |
+| `holdout/` | `research-holdout` workflow | The out-of-sample run (2023-01 to 2026-10), and any pre-registered correction runs. |
 
 ## Protocol
 
@@ -18,4 +18,8 @@ can be traced to a commit.
 2. CI runs the development study and commits the results here.
 3. The primary rule is frozen (`quantdesk freeze`) and the spec is committed.
 4. That commit triggers the holdout run, once. Its result stands, pass or fail.
-5. A failed rule is dropped. A new idea needs new unseen data, or paper trading.
+5. If an engine bug is found later, the *same frozen rule* may be re-run as a correction:
+   the request and its reason are committed to `holdout/corrections.json` first, each
+   request runs once, the earlier outputs are archived (`holdout/run1/`), and
+   `holdout/result.json` counts every run. A correction cannot upgrade a verdict.
+6. A failed rule is dropped. A new idea needs new unseen data, or paper trading.
