@@ -232,6 +232,10 @@ class Backtester:
                         # Sells strictly before buys, so a buy can use the cash a sell frees
                         # in the same rebalance. Sorting by target weight did not ensure it.
                         order = sorted(syms, key=lambda s: todo[s].target_weight - cur[s])
+                        # A December tax bill can leave cash below zero. Then the band is
+                        # not applied, so the rebalance sells back to the targets instead
+                        # of leaving a free loan (the desk never borrows).
+                        in_debt = cash < 0
                         for s in order:
                             dec = todo[s]
                             px = opens[s]
@@ -241,7 +245,7 @@ class Backtester:
                             opening = held == 0 and tgt_w > 0
                             closing = held > 0 and tgt_w == 0
                             if (
-                                not (opening or closing)
+                                not (opening or closing or in_debt)
                                 and abs(tgt_w - cur_w) < strat.rebalance_band
                             ):
                                 pass

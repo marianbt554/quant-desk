@@ -1,5 +1,5 @@
 {
-  "note": "Every time a study scored a stretch of market data. Appended by each study's locked run; never edited by hand except the backfill marked as such.",
+  "note": "Every time a study scored a stretch of market data. Appended by each study's locked run; never edited by hand except where an entry's note says so.",
   "uses": [
     {
       "data": "crypto_2017_2022",
@@ -23,7 +23,7 @@
       "study": "crypto_donchian_v1",
       "role": "development (data already seen)",
       "runs": 1,
-      "note": ""
+      "note": "The failed first crypto rule (trend_ensemble_vt_stop) was also scored on these days, as an unlogged reference. Note added by hand after the PR 10 review."
     },
     {
       "data": "btc_2013_2017",
@@ -31,7 +31,7 @@
       "study": "crypto_donchian_v1",
       "role": "clean check (first use)",
       "runs": 1,
-      "note": ""
+      "note": "The failed first crypto rule (trend_ensemble_vt_stop) was also scored on these days, as an unlogged reference. Note added by hand after the PR 10 review."
     },
     {
       "data": "crypto_2023_2026",
@@ -39,7 +39,7 @@
       "study": "crypto_donchian_v1",
       "role": "second use",
       "runs": 1,
-      "note": ""
+      "note": "The failed first crypto rule (trend_ensemble_vt_stop) was also scored on these days, as an unlogged reference. Note added by hand after the PR 10 review."
     }
   ]
 }

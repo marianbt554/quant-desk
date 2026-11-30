@@ -131,12 +131,14 @@ data-use ledger).
 | BTC only 2013 to 2017 | 69.1% | 301% | 2.14 | 1.97 | 35.2% | 1.00 | 61.8% |
 | Second use 2023-01 to 2026-10 | 5.8% | 49.5% | 0.49 | 1.10 | 17.6% | 0.79 | 14.9% |
 
-Unlike the first rule, it beat buy-and-hold BTC on Sharpe and beat a risk-matched BTC
-position in two periods, so its timing did add something there. But it **failed**: its
-drawdowns after tax payments were above the 25% bar in those two periods (inside it with
-the tax set to zero, because the drawdowns span the 31 December tax on a strong year),
-and in 2023 to 2026 it clearly lost to BTC, which the second use was registered to be
-able to stop. Write-up: [research/crypto_donchian/FINDINGS.md](research/crypto_donchian/FINDINGS.md).
+It beat buy-and-hold BTC on Sharpe and beat a risk-matched BTC position in two periods,
+so its timing may have added something there, but the bootstrap support is weak (66% to
+73%), and on the development days the first rule did the same; only 2013 to 2017
+separates the two. It **failed**: its drawdowns after tax payments were above the 25%
+bar in those two periods (inside it without the payments, because the drawdowns span the
+31 December tax on a strong year), its deflated Sharpe in development was 0.945, just
+under 0.95, and in 2023 to 2026 it clearly lost to BTC, which the second use was
+registered to be able to stop. Write-up: [research/crypto_donchian/FINDINGS.md](research/crypto_donchian/FINDINGS.md).
 
 ## Quick start
 
