@@ -106,10 +106,13 @@ so tuning it would not have helped. Write-up:
 Does putting 50% of the core's equity under Faber's 10-month rule lower risk more
 cheaply than simply holding less equity? Pre-registered, built on synthetic data, frozen,
 then run once on the US market 1927 to 2000 (primary) and developed markets 2001 to 2026.
-The brake cut the worst drawdown from 78% to 64% against a static mix with the same
-average equity share (63% against 78% in 1929 to 1932) and halved the time under water.
-But after tax it cost 0.7 points a year, and the bar allowed 0.5, so it **failed** and is
-dropped. Write-up: [research/pm_crash_brake/FINDINGS.md](research/pm_crash_brake/FINDINGS.md).
+The brake cut the worst drawdown from 78% to 64% against a static mix with about the same
+average equity share (63% against 78% in 1929 to 1932) and halved the time under water,
+though it did not help in the one-month 1987 crash. But after tax it cost 0.76 points a
+year (0.62 with the static mix's equity share matched properly), and the bar allowed 0.5,
+so it **failed** and is dropped. Before tax it earned slightly *more* than the static mix:
+the whole cost is tax paid early, and the simplified tax model leaves out the
+*Vorabpauschale*, which would shrink it. Write-up: [research/pm_crash_brake/FINDINGS.md](research/pm_crash_brake/FINDINGS.md).
 
 ## Quick start
 
