@@ -336,6 +336,111 @@ def cmd_etf_holdout(args: argparse.Namespace) -> int:
     return 0
 
 
+# ----- PM crash-brake study (monthly, research/pm_crash_brake/) -----
+
+BRAKE_DIR = ROOT / "research" / "pm_crash_brake"
+BRAKE_MANIFEST = BRAKE_DIR / "data_manifest.json"
+
+
+def _brake_frozen_spec() -> dict[str, Any]:
+    """Everything the single run depends on, so a change after the freeze is refused."""
+    from dataclasses import asdict
+
+    from quantdesk.backtest.monthly import ETF_COSTS, GermanFundTax
+    from quantdesk.lab import brake_study as bs
+
+    return {
+        "study": bs.STUDY,
+        "trials": [{"name": t.name, **t.spec()} for t in bs.TRIALS],
+        "primary": bs.PRIMARY.name,
+        "periods": {
+            p.name: [f"{p.start:%Y-%m}", f"{p.end:%Y-%m}", *bs.PERIOD_DATA[p.name]]
+            for p in (bs.PERIOD_A, bs.PERIOD_B)
+        },
+        "rebalance_band": bs.REBALANCE_BAND,
+        "tie": bs.TIE,
+        "max_cost_gap": bs.MAX_COST_GAP,
+        "cvar_tail": bs.CVAR_TAIL,
+        "bootstrap": [bs.BOOTSTRAP_PATHS, bs.BOOTSTRAP_MEAN_BLOCK, bs.BOOTSTRAP_SEED],
+        "bootstrap_min_share": bs.BOOTSTRAP_MIN_SHARE,
+        "costs": asdict(ETF_COSTS),
+        "tax": asdict(GermanFundTax()),
+    }
+
+
+def cmd_brake_freeze(args: argparse.Namespace) -> int:
+    from quantdesk.lab import brake_study
+
+    lock = HoldoutLock(BRAKE_DIR / "run")
+    spec = _brake_frozen_spec()
+    lock.freeze(brake_study.PRIMARY.name, spec, _git_commit(), rule_code=brake_study.code_hash())
+    print(f"froze the crash-brake study ({spec_hash(spec)}, code {brake_study.code_hash()})")
+    return 0
+
+
+def cmd_brake_run(args: argparse.Namespace) -> int:
+    """The study's single run on real data: periods A and B together, under the lock."""
+    from quantdesk.data import monthly
+    from quantdesk.lab import brake_report, overfitting
+    from quantdesk.lab import brake_study as bs
+
+    lock = HoldoutLock(BRAKE_DIR / "run")
+    correction = lock.check_can_run()
+    _, frozen = lock.load_frozen()
+    if spec_hash(_brake_frozen_spec()) != spec_hash(frozen):
+        print("the study in code differs from the frozen spec; refusing", file=sys.stderr)
+        return 2
+    try:
+        lock.check_rule_code(current=bs.code_hash())
+    except HoldoutLockError as e:
+        print(f"{e}; refusing", file=sys.stderr)
+        return 2
+    out = BRAKE_DIR / "run"
+    if correction is not None:
+        archive = out / f"run{len(lock.runs())}"
+        archive.mkdir(parents=True, exist_ok=False)
+        for f in out.iterdir():
+            if f.suffix in (".md", ".csv") or f.name in ("metrics.json", "overfitting.json"):
+                f.rename(archive / f.name)
+        print(f"correction run {correction['id']}: {correction['reason']}")
+    reports = []
+    for period in (bs.PERIOD_A, bs.PERIOD_B):
+        market, first = bs.PERIOD_DATA[period.name]
+        data = monthly.load_equity_market(period.end, market, first).truncated(period.end)
+        monthly.verify(data, BRAKE_MANIFEST, period.name, accept_revision=args.accept_revision)
+        reports.append(
+            bs.run_period(
+                data,
+                period,
+                bs.TRIALS,
+                TrialLog(TRIAL_LOG),
+                _git_commit(),
+                n_boot=bs.BOOTSTRAP_PATHS if period is bs.PERIOD_A else 0,
+            )
+        )
+    a, b = reports
+    bar = bs.pass_bar(a, b)
+    brake_report.write(a, b, bar, bs.code_hash(), out)
+    # PBO and CPCV over the five trials in period A: reported, not in the bar
+    eq = a.equity[[t.name for t in bs.TRIALS]]
+    excess = eq.pct_change().iloc[1:].sub(a.cash.iloc[1:], axis=0)
+    excess.index = pd.DatetimeIndex(excess.index)
+    rep = run_overfit_check(
+        excess,
+        bs.PERIOD_A.name,
+        None,
+        primary=bs.PRIMARY.name,
+        config=bs.OVERFIT,
+        periods_per_year=bs.MONTHS_PER_YEAR,
+        uncertainty=bs.OVERFIT_UNCERTAINTY,
+        obs_unit="months",
+    )
+    overfitting.write(rep, out)
+    print(brake_report.to_markdown(a, b, bar, bs.code_hash()))
+    lock.record({"commit": _git_commit(), "metrics_file": "metrics.json", "passed": bar.passed})
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="quantdesk", description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -361,6 +466,16 @@ def main(argv: list[str] | None = None) -> int:
             help="use data whose history the source revised since the hashes were recorded",
         )
         e.set_defaults(func=func)
+    sub.add_parser(
+        "brake-freeze", help="freeze the crash-brake study before its single run"
+    ).set_defaults(func=cmd_brake_freeze)
+    br = sub.add_parser("brake-run", help="the crash-brake study's single run (A and B)")
+    br.add_argument(
+        "--accept-revision",
+        action="store_true",
+        help="use data whose history the source revised since the hashes were recorded",
+    )
+    br.set_defaults(func=cmd_brake_run)
     sub.add_parser(
         "etf-overfit", help="PBO and CPCV over the ETF study's development trials"
     ).set_defaults(func=cmd_etf_overfit)

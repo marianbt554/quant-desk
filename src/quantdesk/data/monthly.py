@@ -59,6 +59,9 @@ ASSET_CLASS = {
 
 # No month of these four series has moved this much; a bigger move is a data error.
 MAX_ABS_MONTHLY_RETURN = 0.40
+# The US market rose about 38% in one month of 1933 and fell about 29% in 1932, so the
+# check for the long history is wider.
+MAX_EQUITY_MONTHLY_RETURN = 0.60
 
 
 class DataRevisionError(RuntimeError):
@@ -238,6 +241,35 @@ def load(end: pd.Timestamp, first: str = "1990-07", fetch: Fetch = _get) -> Mont
         "cash": f"{FRENCH}/{FRENCH_FILES['us']} (RF)",
     }
     return MonthlyData(rets, cash, sources)
+
+
+def load_equity_market(
+    end: pd.Timestamp, market: str, first: str, fetch: Fetch = _get
+) -> MonthlyData:
+    """One French market total return (`us` or `developed`) and the US T-bill, from the
+    month `first` to the month-end `end`, cut before anything else looks at it. Used by
+    the crash-brake study, which needs history back to 1926."""
+    end = month_end(end)
+    if market not in ("us", "developed"):
+        raise ValueError(f"unknown market {market!r}")
+    us = french_market(fetch(f"{FRENCH}/{FRENCH_FILES['us']}"))
+    mk = us if market == "us" else french_market(fetch(f"{FRENCH}/{FRENCH_FILES[market]}"))
+    lo = month_end(f"{first}-01")
+    rets = pd.DataFrame({"equity": mk["market"]}).loc[lambda d: (d.index >= lo) & (d.index <= end)]
+    if rets.empty or rets.index[0] != lo:
+        raise ValueError(f"the {market} market series does not start at {first}")
+    cash = us["rf"].loc[lo:end]
+    wild = rets["equity"].abs() > MAX_EQUITY_MONTHLY_RETURN
+    if wild.any():
+        bad = ", ".join(f"{d:%Y-%m}" for d in rets.index[wild.to_numpy()])
+        raise ValueError(f"implausible monthly returns, check the source: {bad}")
+    for name, last in (("equity", rets.index.max()), ("cash", cash.index.max())):
+        if last < end:
+            raise ValueError(f"{name} ends {last:%Y-%m}, before {end:%Y-%m}")
+    if not rets.index.equals(cash.index):
+        raise ValueError("market and T-bill months differ")
+    src = f"{FRENCH}/{FRENCH_FILES[market]} (Mkt-RF + RF)"
+    return MonthlyData(rets, cash, {"equity": src, "cash": f"{FRENCH}/{FRENCH_FILES['us']} (RF)"})
 
 
 def verify(
