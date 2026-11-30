@@ -446,6 +446,10 @@ def cmd_brake_run(args: argparse.Namespace) -> int:
 DONCHIAN_DIR = ROOT / "research" / "crypto_donchian"
 DONCHIAN_MANIFEST = DONCHIAN_DIR / "data_manifest.json"
 DATA_USES = ROOT / "research" / "data_uses.json"
+REFERENCE_NOTE = (
+    "The failed first crypto rule (trend_ensemble_vt_stop) was also scored on these days, "
+    "as an unlogged reference."
+)
 
 
 def _donchian_frozen_spec() -> dict[str, Any]:
@@ -550,7 +554,8 @@ def cmd_donchian_run(args: argparse.Namespace) -> int:
         ds.DEV.name: q,
         ds.CLEAN.name: {
             "BTCUSD": bitstamp.quality(stamp).summary()
-            + (" (the source revised this series since it was first recorded)" if revised else "")
+            + (" (the source revised this series since it was first recorded)" if revised else ""),
+            "BTCUSD vs Binance BTCUSDT": bitstamp.compare_daily_closes(stamp, binance["BTCUSDT"]),
         },
         ds.SECOND.name: q,
     }
@@ -590,8 +595,13 @@ def cmd_donchian_run(args: argparse.Namespace) -> int:
     print(donchian_report.to_markdown(reports, bar, ds.code_hash()))
     lock.record({"commit": _git_commit(), "metrics_file": "metrics.json", "passed": bar.passed})
 
-    # 4. count this study's use of each stretch of data (once, on the original run)
-    if correction is None:
+    # 4. count this study's use of each stretch of data: recorded on the original run,
+    # and every declared correction adds one run to each entry
+    if correction is not None:
+        data_uses.add_run(
+            DATA_USES, ds.STUDY, f"Correction run {correction['id']} ({_git_commit()})."
+        )
+    else:
         runs = 1
         data_uses.record(
             DATA_USES,
@@ -602,6 +612,7 @@ def cmd_donchian_run(args: argparse.Namespace) -> int:
                     ds.STUDY,
                     "development (data already seen)",
                     runs,
+                    REFERENCE_NOTE,
                 ),
                 data_uses.DataUse(
                     "btc_2013_2017",
@@ -609,6 +620,7 @@ def cmd_donchian_run(args: argparse.Namespace) -> int:
                     ds.STUDY,
                     "clean check (first use)",
                     runs,
+                    REFERENCE_NOTE,
                 ),
                 data_uses.DataUse(
                     "crypto_2023_2026",
@@ -616,6 +628,7 @@ def cmd_donchian_run(args: argparse.Namespace) -> int:
                     ds.STUDY,
                     "second use",
                     runs,
+                    REFERENCE_NOTE,
                 ),
             ],
         )

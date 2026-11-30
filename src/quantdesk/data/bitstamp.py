@@ -13,6 +13,11 @@ What it lacks, and how that is handled:
   volume) at the last price. They are kept, since that is the price a trader would
   have seen, and counted in `BitstampQuality`.
 - Prices are in US dollars, where the Binance data is in USDT.
+- **No outside check.** A bad tick would become a fill price, so `fetch_hourly` refuses
+  any hour that moves more than `MAX_HOURLY_MOVE` from the previous close, and
+  `compare_daily_closes` measures how far the series sits from another source (Binance
+  BTCUSDT overlaps it from 2017-08-17). Exchange halts (for example after Bitstamp's
+  January 2015 hack) show up only as runs of flat bars, so flat hours are counted per year.
 """
 
 from __future__ import annotations
@@ -23,7 +28,7 @@ import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import pandas as pd
 
@@ -33,6 +38,7 @@ BASE = "https://www.bitstamp.net/api/v2/ohlc"
 STEP_SECONDS = 3600
 PAGE = 1000  # the endpoint's maximum number of bars per request
 USER_AGENT = "quantdesk-research/0.1"
+MAX_HOURLY_MOVE = 0.5  # a 50% move in one hour is treated as a bad tick
 
 Fetch = Callable[[str], bytes]
 
@@ -105,7 +111,35 @@ def fetch_hourly(
     if (df[OHLC] <= 0).to_numpy().any():
         raise ValueError(f"{pair} has non-positive prices")
     validate_ohlc(df)
+    check_spikes(df)
     return df
+
+
+def check_spikes(df: pd.DataFrame, limit: float = MAX_HOURLY_MOVE) -> None:
+    """Refuse hours whose open, high, low or close is more than `limit` away from the
+    previous hour's close."""
+    prev = df["close"].shift(1)
+    move = (df[OHLC].div(prev, axis=0) - 1.0).abs().max(axis=1).iloc[1:]
+    bad = move[move > limit]
+    if not bad.empty:
+        raise ValueError(
+            f"{len(bad)} hours move more than {limit:.0%} from the previous close, "
+            f"first at {bad.index[0]:%Y-%m-%d %H:%M}"
+        )
+
+
+def compare_daily_closes(a: pd.DataFrame, b: pd.DataFrame) -> str:
+    """How far two hourly series' daily (UTC) closes are apart on the days both cover."""
+    ca = a["close"].resample("1D").last()
+    cb = b["close"].resample("1D").last()
+    both = pd.concat([ca, cb], axis=1, join="inner").dropna()
+    if both.empty:
+        return "no overlapping days"
+    diff = (both.iloc[:, 0] / both.iloc[:, 1] - 1.0).abs()
+    return (
+        f"{len(diff)} common days: daily closes differ by {diff.median():.2%} at the median, "
+        f"{diff.max():.2%} at most, more than 2% on {int((diff > 0.02).sum())} days"
+    )
 
 
 def series_hash(df: pd.DataFrame) -> str:
@@ -121,12 +155,15 @@ class BitstampQuality:
     n_bars: int
     missing_hours: int
     flat_zero_volume_bars: int
+    flat_share_by_year: dict[int, float] = field(default_factory=dict)
 
     def summary(self) -> str:
         share = self.flat_zero_volume_bars / self.n_bars if self.n_bars else 0.0
+        by_year = ", ".join(f"{y} {v:.1%}" for y, v in sorted(self.flat_share_by_year.items()))
         return (
             f"{self.n_bars} bars; {self.missing_hours} missing hours; "
             f"{self.flat_zero_volume_bars} hours without trades ({share:.1%}), kept as flat bars"
+            + (f" (by year: {by_year})" if by_year else "")
         )
 
 
@@ -134,4 +171,10 @@ def quality(df: pd.DataFrame) -> BitstampQuality:
     idx = pd.DatetimeIndex(df.index)
     expected = pd.date_range(idx[0], idx[-1], freq="1h")
     flat = (df["volume"] == 0) & (df["high"] == df["low"])
-    return BitstampQuality(len(df), len(expected.difference(idx)), int(flat.sum()))
+    by_year = flat.groupby(idx.year).mean()
+    return BitstampQuality(
+        len(df),
+        len(expected.difference(idx)),
+        int(flat.sum()),
+        dict(zip(by_year.index.astype(int).tolist(), by_year.astype(float).tolist(), strict=True)),
+    )

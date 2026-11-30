@@ -12,7 +12,7 @@ locked run; recording the same study again is refused.
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 
@@ -42,6 +42,33 @@ def count(path: Path, data: str) -> tuple[int, int]:
     return len({u.study for u in uses}), sum(u.runs for u in uses)
 
 
+def _write(path: Path, uses: list[DataUse]) -> None:
+    payload = {
+        "note": (
+            "Every time a study scored a stretch of market data. Appended by each "
+            "study's locked run; never edited by hand except where an entry's note says so."
+        ),
+        "uses": [asdict(u) for u in uses],
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, indent=2) + "\n")
+
+
+def add_run(path: Path, study: str, note: str) -> None:
+    """Count one more run (a declared correction) on every stretch `study` scored, and
+    append `note` to each of its entries. Refuses a study with no recorded uses."""
+    existing = read(path)
+    if not any(u.study == study for u in existing):
+        raise DataUseError(f"{study} has no recorded data uses to add a run to")
+    _write(
+        path,
+        [
+            replace(u, runs=u.runs + 1, note=f"{u.note} {note}".strip()) if u.study == study else u
+            for u in existing
+        ],
+    )
+
+
 def record(path: Path, uses: list[DataUse]) -> None:
     """Append one study's uses. Refuses a study that is already in the ledger."""
     existing = read(path)
@@ -51,12 +78,4 @@ def record(path: Path, uses: list[DataUse]) -> None:
     (study,) = studies
     if any(u.study == study for u in existing):
         raise DataUseError(f"{study} has already recorded its data uses")
-    payload = {
-        "note": (
-            "Every time a study scored a stretch of market data. Appended by each "
-            "study's locked run; never edited by hand except the backfill marked as such."
-        ),
-        "uses": [asdict(u) for u in [*existing, *uses]],
-    }
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(payload, indent=2) + "\n")
+    _write(path, [*existing, *uses])

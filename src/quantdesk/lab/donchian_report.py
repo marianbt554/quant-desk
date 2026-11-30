@@ -35,7 +35,7 @@ def _yes(flag: bool) -> str:
 
 def _row(v: VariantResult, label: str | None = None, dsr: bool = True) -> str:
     p = v.perf
-    d = f"{v.deflated_sharpe:.2f}" if dsr and not math.isnan(v.deflated_sharpe) else ""
+    d = f"{v.deflated_sharpe:.3f}" if dsr and not math.isnan(v.deflated_sharpe) else ""
     return (
         f"| {label or v.name} | {_pct(p.cagr)} | {_pct(v.after_tax_liquidation_cagr)} "
         f"| {_pct(p.ann_vol)} | {p.sharpe:.2f} | {d} | {_pct(p.max_drawdown)} "
@@ -94,7 +94,10 @@ def period_markdown(p: PeriodReport, bar: PeriodBar) -> list[str]:
             "primary and buy-and-hold BTC on the same resampled days): "
             f"P(primary Sharpe > BTC Sharpe) = {b.prob_sharpe_beats_benchmark:.2f}; "
             f"primary Sharpe 5th to 95th percentile {b.sharpe_p05:.2f} to {b.sharpe_p95:.2f}; "
-            f"median worst drawdown {_pct(b.max_dd_p50)}, 95th percentile {_pct(b.max_dd_p95)}.",
+            f"median worst drawdown {_pct(b.max_dd_p50)}, 95th percentile {_pct(b.max_dd_p95)}. "
+            "The resampled days include the 31 December tax payments, so a payment can "
+            "appear several times in one history or not at all; read the drawdown figures "
+            "with that in mind.",
         ]
     if p.outside_paper is not None:
         s = p.outside_paper

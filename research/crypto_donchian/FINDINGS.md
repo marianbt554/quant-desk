@@ -38,17 +38,26 @@ Marian's decision.
 
 ## What it shows
 
-**It is a better rule than the first one, and in two of three periods its timing added
-something.** In development it beat buy-and-hold BTC on Sharpe (0.89 against 0.64) and,
-unlike the first rule, it beat the risk-matched baseline too: 12.9% a year against 8.8%
-for a constant 21% in BTC with the same volatility (10.6% for the BTC/ETH mix). In the
-clean BTC check it did the same (Sharpe 2.14 against 1.97; 69% a year against 62% for
-risk-matched BTC). In the crash windows it lost a fraction of what BTC lost. In development it also lost
+**In two of three periods its timing may have added something, but the evidence is
+weak.** In development it beat buy-and-hold BTC on Sharpe (0.89 against 0.64) and the
+risk-matched baseline too: 12.9% a year against 8.8% for a constant 21% in BTC with the
+same volatility (10.6% for the BTC/ETH mix). In the clean BTC check it did the same
+(Sharpe 2.14 against 1.97; 69% a year against 62% for risk-matched BTC). The bootstrap
+puts its Sharpe above BTC's in only 73% (D) and 66% (C) of resampled histories, far from
+the confidence the bar asks for, and D and most of C are inside the paper's own sample. In the crash windows it lost a fraction of what BTC lost. In development it also lost
 less than risk-matched BTC (COVID: 2% against 43% for BTC and 9% risk-matched; the end of
 the 2018 bear market: 3% against 55% and 14%), so getting out in time helped there. In the
-clean period it lost about what risk-matched BTC lost (Mt. Gox bear market: 33% against
-85% and 34%), so there the protection was mostly holding little. The first rule, run
-again on the same days for reference, earned 9.4% (D), 17.8% (C) and 6.2% (S).
+clean period the Mt. Gox bear market shows a loss of 33% against 85% for BTC and 34% for
+risk-matched BTC, but that window contains the 31 December 2013 tax payment, about a
+quarter of the account. Without the payment the rule lost about 10% there (estimated
+from the equity curve, added in review), so getting out in time helped there too.
+
+**Compared with the first rule, only the clean period separates them.** The first rule,
+run again on the same days for reference, earned 9.4% (D), 17.8% (C) and 6.2% (S). On
+the D days it also beat BTC's Sharpe (0.75 against 0.64) and risk-matched BTC (9.4%
+against 7.9%), and D is where it was developed. In S it did slightly better than this
+rule (Sharpe 0.53 against 0.49). Only in C (BTC alone, 2013 to 2017) was this rule
+clearly better (Sharpe 2.14 against 1.34). (Comparison added in review.)
 
 **But it failed the period that matters most for the future, and it failed clearly.** In
 2023 to 2026 its Sharpe was 0.49 against BTC's 1.10, it earned 5.8% a year against 14.9%
@@ -59,8 +68,8 @@ drawdown or deflated-Sharpe conditions changes this.
 **The two windows the paper's authors could not have seen point in opposite directions.**
 In 2013 to 2014, before their sample, the rule's Sharpe was 2.72 against BTC's 1.97. From
 20 March 2025 to 31 October 2026, after their sample, it was flat (+0.1%, Sharpe 0.05)
-while BTC fell 10.7% (Sharpe 0.04): less loss, no edge. Two windows, one of 21 months, are
-far too short to settle anything.
+while BTC fell 10.7% (Sharpe 0.04): less loss, no edge. Two windows, one of about 19 months,
+are far too short to settle anything.
 
 **Tax decides the drawdown conditions.** The drawdowns are measured on equity after each
 31 December tax payment, as registered. A strong year is taxed at the end of the year
@@ -68,11 +77,15 @@ far too short to settle anything.
 year's peak. In D the worst drawdown ran from May 2021 to December 2022, across the
 payment on 2021's gains; in C from December 2013 to June 2015, across the payment on
 2013's. With the tax rate set to 0 (sensitivity table, same rule) the worst drawdowns
-were 19.5% (D) and 15.9% (C), inside the 25% bar. This is not a reason to change the
-verdict: the tax is a real cash outflow, the bar was set beforehand, and the rule would
-fail on period S anyway. It does mean the 25% bar, carried over from the first rule, is
-harsh on any rule that realises large short-term gains, and a future pre-registration
-should say whether it means the drawdown before or after tax payments.
+were 19.5% (D) and 15.9% (C), inside the 25% bar. On the same path, adding each payment
+back as idle cash gives about 17.7% (D), 15.9% (C) and 14.1% (S) (estimated in review).
+This is not a reason to change the verdict: the tax is a real cash outflow, the bar was
+set beforehand, D also fails the deflated Sharpe condition (0.945), and S fails on
+Sharpe. It does mean the 25% bar, carried over from the first rule, is harsh on any rule
+that realises large short-term gains. A future bar should measure the drawdown of the
+account net of the tax owed so far (its value if this year's realised gains were taxed
+today), so a gain that is mostly owed to the tax office never shows as a peak and the
+payment never shows as a fall.
 
 **Tax is also the largest cost.** Fees and slippage cost 6% of starting capital over D;
 tax paid was 37%. Before tax the rule earned 18.5% a year in D (Sharpe 1.34), after tax
@@ -81,7 +94,9 @@ tax paid was 37%. Before tax the rule earned 18.5% a year in D (Sharpe 1.34), af
 **Sizing, not the ensemble, explains most of the difference between the trials.** The
 single 20-day channel did about as well as the nine-channel ensemble in D and C and worse
 in S. The unscaled version earned more in D and C with far deeper drawdowns (53% and 66%)
-and a similar Sharpe. Acting one day late (the cost of a slow approval) changed little:
+and a similar Sharpe; after December tax payments it briefly ran negative cash (down to
+-21,747 in C), which this engine did not charge for, so its numbers are slightly
+flattered (the engine now sells to repay such debt; this run used the old code). Acting one day late (the cost of a slow approval) changed little:
 Sharpe 0.85 against 0.89 in D. The overfitting check agrees that the trials cannot be
 told apart: PBO 0.96 with a bootstrap band of 0.16 to 0.96 around a no-skill baseline of
 0.60, and the pick-worst control scored above every trial.
@@ -91,13 +106,24 @@ told apart: PBO 0.96 with a bootstrap band of 0.16 to 0.96 around a no-skill bas
 - The paper's sample (2015-01 to 2025-03) covers D, most of S and 2015 to 2017 of C, so
   most of this study is in-sample for the people who chose the lookbacks. Only 2013 to
   2014 and 2025-03 to 2026-10 are outside it.
-- Period C uses Bitstamp in US dollars, with 7.8% of hours carrying no trades (kept as
-  flat bars), and a 2013 market with far thinner liquidity than the costs assume.
-- Deviations from the paper all cost the rule something: no leverage (the paper allows
-  200%), next-day execution, a 5% rebalancing band, 0.4% fees and German tax. The paper
+- Period C uses Bitstamp in US dollars, with 7.8% of hours from December 2011 to 2017
+  (warm-up included, not split by year in this run) carrying no trades (kept as flat
+  bars). The series was not checked for bad ticks or against a second source in this
+  run (both added to the loader since). And a 2013 market with far thinner liquidity than the costs assume.
+- Most deviations from the paper cost the rule return: no leverage (the paper allows
+  200%), next-day execution, 0.4% fees and German tax. Not all make the bar harder: no
+  leverage also lowers the drawdown, and the 5% band skips many small signal steps the
+  paper always trades, which probably saves costs. Two edge cases of the stop, found in
+  review and negligible (12 model-days in 5.2 million on synthetic data), also differ:
+  the paper exits at a close at or below the stop, the code only below it; and on a new
+  high below an old stop the paper keeps the trade with the old stop, while the code
+  exits and re-enters with a new, lower stop. The paper
   reports a Sharpe of 1.58 before costs, with leverage, on 2015 to 2025.
 - Cash earns nothing. The rule sat 77% to 88% in cash on average, so at a 2% to 4%
-  money-market rate it understates the rule by very roughly 2 to 3 points a year in S.
-  That would not close the gap to risk-matched BTC (5.8% against 14.9%).
-- The deflated Sharpe in D (0.945) missed 0.95 by a hair; with five similar trials the
-  deflation is somewhat too harsh. It is not the only failed condition.
+  money-market rate it understates the rule by very roughly 2 to 3 points a year in S
+  before tax. The risk-matched baseline holds even more cash, so it would gain as much,
+  and the comparison (5.8% against 14.9%) would not change.
+- The deflated Sharpe in D (0.945) missed 0.95 by a hair. Without any deflation (the
+  probabilistic Sharpe) it is 0.961, so the miss depends on how trials are counted: the
+  five trials are similar, but the first rule's variants, developed on the same days, are
+  not counted at all. It is not the only failed condition.

@@ -268,6 +268,9 @@ impl Simulator {
             })
             .collect();
         // `sorted(syms, key=target - current)`: a stable sort, like Python's
+        // A December tax bill can leave cash below zero. Then the band is not applied,
+        // so the rebalance sells back to the targets instead of leaving a free loan.
+        let in_debt = self.cash < 0.0;
         let mut order: Vec<usize> = (0..n).collect();
         order.sort_by(|&a, &b| {
             let ka = orders[a].target_weight - cur[a];
@@ -282,7 +285,7 @@ impl Simulator {
             let tgt_w = dec.target_weight;
             let opening = held == 0.0 && tgt_w > 0.0;
             let closing = held > 0.0 && tgt_w == 0.0;
-            if !(opening || closing) && (tgt_w - cur_w).abs() < self.p.rebalance_band {
+            if !(opening || closing || in_debt) && (tgt_w - cur_w).abs() < self.p.rebalance_band {
                 // inside the band: no trade
             } else if tgt_w < cur_w {
                 let q = if closing {

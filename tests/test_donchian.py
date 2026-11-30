@@ -459,3 +459,41 @@ def test_revised_bitstamp_data_is_refused(small_study: Path) -> None:
         cli.cmd_donchian_run(args)
     assert not (small_study / "crypto_donchian" / "run" / "result.json").exists()
     assert not (small_study / "trial_log.jsonl").exists()
+
+
+def test_bitstamp_refuses_a_bad_tick() -> None:
+    df = make_hourly(5, seed=2)
+    bitstamp.check_spikes(df)
+    df.iloc[40, :4] = df.iloc[39]["close"] * 3.0
+    with pytest.raises(ValueError, match="move more than"):
+        bitstamp.check_spikes(df)
+
+
+def test_bitstamp_flat_hours_by_year_and_cross_check() -> None:
+    first = pd.Timestamp("2012-12-31", tz="UTC")
+    df = bitstamp.fetch_hourly(
+        "btcusd", first, pd.Timestamp("2013-01-01", tz="UTC"), fake_api(first, 48, flat_every=4)
+    )
+    q = bitstamp.quality(df)
+    assert set(q.flat_share_by_year) == {2012, 2013}
+    assert "by year" in q.summary()
+    other = df.copy()
+    other["close"] *= 1.01
+    assert "0.99% at the median" in bitstamp.compare_daily_closes(df, other)
+
+
+def test_data_use_ledger_counts_a_correction_run(tmp_path: Path) -> None:
+    path = tmp_path / "uses.json"
+    with pytest.raises(data_uses.DataUseError, match="no recorded"):
+        data_uses.add_run(path, "study_a", "correction 1")
+    data_uses.record(
+        path,
+        [
+            data_uses.DataUse("crypto_2023_2026", "2023 to 2026", "study_a", "second use", 1),
+            data_uses.DataUse("btc_2013_2017", "2013 to 2017", "study_a", "clean check", 1),
+        ],
+    )
+    data_uses.add_run(path, "study_a", "Correction run 1.")
+    assert data_uses.count(path, "crypto_2023_2026") == (1, 2)
+    assert data_uses.count(path, "btc_2013_2017") == (1, 2)
+    assert all("Correction run 1." in u.note for u in data_uses.read(path))

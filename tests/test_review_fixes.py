@@ -15,6 +15,7 @@ import pandas as pd
 import pytest
 
 from conftest import make_path
+from quantdesk import _native
 from quantdesk.backtest.costs import ZERO_COST
 from quantdesk.backtest.engine import Backtester, EngineConfig
 from quantdesk.backtest.tax import GermanPrivateSaleTax, LotBook, Realisation
@@ -309,3 +310,31 @@ def test_holdout_spec_frozen_before_code_hashes_is_reported_not_refused(tmp_path
     del payload["rule_code_hash"]
     lock.spec_path.write_text(json.dumps(payload))
     assert lock.check_rule_code("anything") is False
+
+
+@pytest.mark.parametrize("impl", ["python", "native"])
+def test_rebalance_repays_cash_a_tax_bill_borrowed_even_inside_the_band(impl: str) -> None:
+    # PR 10 review: a 31 December tax bill on a fully invested book took cash below
+    # zero, and a wide band then left that debt in place for free. Prices rise 100 ->
+    # 130, the gain is realised on 25 December and the book bought back on the 27th, so
+    # the bill on the 31st exceeds the cash left. The 1 January rebalance must sell.
+    if impl == "native" and not _native.available():
+        pytest.skip("Rust extension not installed")
+    days = 18
+    p = np.full(days * 24, 130.0)
+    p[: 3 * 24] = 100.0
+    p[3 * 24 : 5 * 24] = np.linspace(100.0, 130.0, 2 * 24)
+    data = {"BTCUSDT": make_path(p, start="2020-12-19")}
+    strat = Schedule(
+        {"BTCUSDT": [("2020-12-19", 1.0), ("2020-12-24", 0.0), ("2020-12-26", 1.0)]},
+        band=0.10,
+    )
+    cfg = EngineConfig(costs=ZERO_COST, tax=GermanPrivateSaleTax(0.30))
+    res = Backtester(strat, cfg, implementation=impl).run(
+        data, start=pd.Timestamp("2020-12-20", tz="UTC")
+    )
+    assert res.tax_paid > 0
+    assert res.min_cash < 0  # the bill did borrow, overnight
+    jan = [f for f in res.fills if f.time >= pd.Timestamp("2021-01-01", tz="UTC")]
+    assert jan and jan[0].side == "sell"
+    assert res.exposure.loc[pd.Timestamp("2021-01-02", tz="UTC")] <= 1.0 + 1e-9
