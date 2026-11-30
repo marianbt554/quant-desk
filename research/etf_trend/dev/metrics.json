@@ -1,7 +1,7 @@
 {
   "benchmark": {
     "after_tax_liquidation_cagr": 0.0693320897251577,
-    "avg_exposure": 1.0000001096013538,
+    "avg_exposure": 1.0007904179851113,
     "deflated_sharpe": null,
     "fees_paid": 67.23027359126263,
     "n_trades": 1024,
@@ -418,7 +418,7 @@
   "variants": [
     {
       "after_tax_liquidation_cagr": 0.06170013212293757,
-      "avg_exposure": 0.7060796068929318,
+      "avg_exposure": 0.7065862102782847,
       "deflated_sharpe": 0.9916293981046493,
       "fees_paid": 436.56242944526855,
       "n_trades": 786,
@@ -466,7 +466,7 @@
     },
     {
       "after_tax_liquidation_cagr": 0.05863377147975246,
-      "avg_exposure": 0.6689862106976634,
+      "avg_exposure": 0.669704456544113,
       "deflated_sharpe": 0.9891874256632263,
       "fees_paid": 581.1134654419164,
       "n_trades": 788,
@@ -514,7 +514,7 @@
     },
     {
       "after_tax_liquidation_cagr": 0.06835876718161371,
-      "avg_exposure": 0.6933925305041111,
+      "avg_exposure": 0.6940055267747101,
       "deflated_sharpe": 0.9964316031513946,
       "fees_paid": 505.41922472661156,
       "n_trades": 784,
@@ -562,7 +562,7 @@
     },
     {
       "after_tax_liquidation_cagr": 0.06101159694831515,
-      "avg_exposure": 0.7002159784787036,
+      "avg_exposure": 0.7005797766301788,
       "deflated_sharpe": 0.9909381834679752,
       "fees_paid": 368.891470196173,
       "n_trades": 772,
@@ -610,7 +610,7 @@
     },
     {
       "after_tax_liquidation_cagr": 0.05712903272869729,
-      "avg_exposure": 0.6718961389301346,
+      "avg_exposure": 0.6724196485049279,
       "deflated_sharpe": 0.983148690331371,
       "fees_paid": 337.2440054974978,
       "n_trades": 737,
@@ -658,7 +658,7 @@
     },
     {
       "after_tax_liquidation_cagr": 0.05340288802239379,
-      "avg_exposure": 0.6338333170975243,
+      "avg_exposure": 0.634656244872438,
       "deflated_sharpe": 0.9806429928004228,
       "fees_paid": 648.8493103635124,
       "n_trades": 768,
@@ -706,7 +706,7 @@
     },
     {
       "after_tax_liquidation_cagr": 0.06319967206650023,
-      "avg_exposure": 0.6640940958555406,
+      "avg_exposure": 0.6647843748944613,
       "deflated_sharpe": 0.9949539172217853,
       "fees_paid": 467.9123713852724,
       "n_trades": 753,
@@ -754,7 +754,7 @@
     },
     {
       "after_tax_liquidation_cagr": 0.05550436115003721,
-      "avg_exposure": 0.677756149731036,
+      "avg_exposure": 0.6781057998621679,
       "deflated_sharpe": 0.9796097362271009,
       "fees_paid": 334.80842801168103,
       "n_trades": 747,

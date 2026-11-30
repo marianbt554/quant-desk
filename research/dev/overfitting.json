@@ -53,7 +53,7 @@
     "n_obs": 1738,
     "median_logit": -1.9459101490553135,
     "degradation_slope": -0.9566169556225327,
-    "degradation_intercept": 1.2970504966523033,
+    "degradation_intercept": 1.2970504966523038,
     "prob_oos_loss": 0.19013209013209012,
     "chosen_share": {
       "trend_ensemble_vt_stop": 0.007536907536907537,

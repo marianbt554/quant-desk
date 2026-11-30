@@ -23,8 +23,9 @@ investor, not tax advice:
   limit. Tax is paid from cash at the 31 December close, after that day's trades, so
   a sale on 31 December is taxed in its own year. When the bill leaves cash below zero
   (a fully invested portfolio), the shortfall is carried at the T-bill rate until the
-  January rebalance sells to cover it; a German broker would withhold the tax at the
-  sale instead, which the monthly model cannot show. The saver's allowance
+  January rebalance sells to cover it, even when the rebalancing band would otherwise
+  skip that trade, so the portfolio is never left borrowing; a German broker would
+  withhold the tax at the sale instead, which the monthly model cannot show. The saver's allowance
   (*Sparer-Pauschbetrag*) is set to 0 by default so the result does not depend on the
   account size.
 - Ignored: the *Vorabpauschale* (an annual advance tax on accumulating funds, which
@@ -120,7 +121,11 @@ def simulate(
 
     `rebalance_band`: a held asset whose weight is within this distance of its target
     (and whose target is not 0) is left alone, which saves small top-up trades. 0 means
-    rebalance to target every month.
+    rebalance to target every month. The band never applies while cash is below zero
+    (an unpaid December tax bill): then every asset is traded back to target.
+
+    `weights` in the result are the weights held after that month-end's trades and,
+    in December, after the tax payment, so a tax shortfall shows as a weight above 1.
     """
     tax = tax or GermanFundTax()
     assets = list(weights.columns)
@@ -166,6 +171,9 @@ def simulate(
             skip = (np.abs(gaps) < 1e-9 * value) | (
                 (w[i] > 0) & (current > 0) & (np.abs(current / value - w[i]) <= rebalance_band)
             )
+            if cash_bal < 0:
+                # an unpaid tax bill is a loan: cover it now, whatever the band says
+                skip &= np.abs(gaps) < 1e-9 * value
             # sells first, so their proceeds can pay for the buys
             for j in np.argsort(gaps):
                 a = assets[j]
@@ -207,6 +215,8 @@ def simulate(
             taxes += due
             year_taxable = 0.0
             value = float(cash_bal + units @ level)
+            if i < len(dates) - 1:
+                held_w[i] = units * level / value
         equity[i] = value
 
     # after-tax value if everything were sold at the last month-end
