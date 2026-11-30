@@ -441,6 +441,187 @@ def cmd_brake_run(args: argparse.Namespace) -> int:
     return 0
 
 
+# ----- crypto Donchian study (research/crypto_donchian/) -----
+
+DONCHIAN_DIR = ROOT / "research" / "crypto_donchian"
+DONCHIAN_MANIFEST = DONCHIAN_DIR / "data_manifest.json"
+DATA_USES = ROOT / "research" / "data_uses.json"
+
+
+def _donchian_frozen_spec() -> dict[str, Any]:
+    """Everything the single run depends on, so a change after the freeze is refused."""
+    from dataclasses import asdict
+
+    from quantdesk.lab import donchian_study as ds
+    from quantdesk.lab.experiment import PASS_MAX_DRAWDOWN, PASS_MIN_DSR
+
+    return {
+        "study": ds.STUDY,
+        "primary": ds.PRIMARY.name,
+        "trials": [{**asdict(t)} for t in ds.TRIALS],
+        "periods": {
+            p.name: [f"{p.start:%Y-%m-%d}", f"{p.end:%Y-%m-%d}", *ds.DATA[p.name]]
+            for p in ds.PERIODS
+        },
+        "universe": {k: list(v) for k, v in ds.UNIVERSE.items()},
+        "first_rule_reference": TrendFollowing(PRIMARY).spec(),
+        "costs": asdict(ds.COSTS),
+        "tax_rate": ds.TAX.rate,
+        "pass_bar": {"max_drawdown": PASS_MAX_DRAWDOWN, "min_dsr": PASS_MIN_DSR},
+        "bootstrap": [ds.BOOTSTRAP_PATHS, ds.BOOTSTRAP_MEAN_BLOCK, ds.BOOTSTRAP_SEED],
+        "sensitivity": [list(x) for x in ds.SENSITIVITY],
+        "gap": ds.GAP,
+        "overfit": asdict(ds.OVERFIT),
+        "overfit_uncertainty": asdict(ds.OVERFIT_UNCERTAINTY),
+        "crashes": {
+            k: [[w.name, f"{w.start:%Y-%m-%d}", f"{w.end:%Y-%m-%d}"] for w in v]
+            for k, v in ds.CRASHES.items()
+        },
+        "outside_paper": {k: list(v) for k, v in ds.OUTSIDE_PAPER.items()},
+    }
+
+
+def cmd_donchian_freeze(args: argparse.Namespace) -> int:
+    from quantdesk.lab import donchian_study
+
+    lock = HoldoutLock(DONCHIAN_DIR / "run")
+    spec = _donchian_frozen_spec()
+    lock.freeze(
+        donchian_study.PRIMARY.name, spec, _git_commit(), rule_code=donchian_study.code_hash()
+    )
+    print(f"froze the Donchian study ({spec_hash(spec)}, code {donchian_study.code_hash()})")
+    return 0
+
+
+def _verify_hash(key: str, digest: str, accept_revision: bool) -> bool:
+    """Check one series fingerprint against the study's manifest, or record it.
+    Returns True if the source revised the series and the revision was accepted."""
+    manifest: dict[str, str] = (
+        json.loads(DONCHIAN_MANIFEST.read_text()) if DONCHIAN_MANIFEST.exists() else {}
+    )
+    before = manifest.get(key)
+    if before is not None and before != digest and not accept_revision:
+        raise ValueError(
+            f"{key} differs from the recorded fingerprint ({digest} now, {before} then); "
+            "re-run with --accept-revision to use it, and report it"
+        )
+    manifest[key] = digest
+    DONCHIAN_MANIFEST.parent.mkdir(parents=True, exist_ok=True)
+    DONCHIAN_MANIFEST.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+    return before is not None and before != digest
+
+
+def cmd_donchian_run(args: argparse.Namespace) -> int:
+    """The study's single run on real data: all three periods together, under the lock.
+
+    Every series is fetched and checked before anything is computed, so a data problem
+    stops the run without a result and without using up the lock.
+    """
+    from quantdesk.data import bitstamp
+    from quantdesk.lab import data_uses, donchian_report, overfitting
+    from quantdesk.lab import donchian_study as ds
+
+    lock = HoldoutLock(DONCHIAN_DIR / "run")
+    correction = lock.check_can_run()
+    _, frozen = lock.load_frozen()
+    if spec_hash(_donchian_frozen_spec()) != spec_hash(frozen):
+        print("the study in code differs from the frozen spec; refusing", file=sys.stderr)
+        return 2
+    try:
+        lock.check_rule_code(current=ds.code_hash())
+    except HoldoutLockError as e:
+        print(f"{e}; refusing", file=sys.stderr)
+        return 2
+
+    # 1. data, all of it, before any result
+    binance, q = _load(f"{ds.SECOND.end:%Y-%m}")
+    stamp = bitstamp.fetch_hourly(
+        "btcusd",
+        pd.Timestamp(ds.DATA[ds.CLEAN.name][1], tz="UTC"),
+        ds.CLEAN.end,
+    )
+    revised = _verify_hash("clean_btc/BTCUSD", bitstamp.series_hash(stamp), args.accept_revision)
+    data = {
+        ds.DEV.name: {s: truncate_to(df, ds.DEV) for s, df in binance.items()},
+        ds.CLEAN.name: {ds.BITSTAMP_BTC: stamp},
+        ds.SECOND.name: {s: truncate_to(df, ds.SECOND) for s, df in binance.items()},
+    }
+    quality = {
+        ds.DEV.name: q,
+        ds.CLEAN.name: {
+            "BTCUSD": bitstamp.quality(stamp).summary()
+            + (" (the source revised this series since it was first recorded)" if revised else "")
+        },
+        ds.SECOND.name: q,
+    }
+
+    out = DONCHIAN_DIR / "run"
+    if correction is not None:
+        archive = out / f"run{len(lock.runs())}"
+        archive.mkdir(parents=True, exist_ok=False)
+        for f in out.iterdir():
+            if f.suffix in (".md", ".csv") or f.name in ("metrics.json", "overfitting.json"):
+                f.rename(archive / f.name)
+        print(f"correction run {correction['id']}: {correction['reason']}")
+
+    # 2. the three periods, every trial logged
+    log = TrialLog(TRIAL_LOG)
+    reports = {
+        p.name: ds.run_period(data[p.name], p, log, _git_commit(), data_quality=quality[p.name])
+        for p in ds.PERIODS
+    }
+    bar = ds.pass_bar(reports)
+    donchian_report.write(reports, bar, ds.code_hash(), out)
+
+    # 3. PBO and CPCV over every development trial: reported, not in the bar
+    dev = reports[ds.DEV.name]
+    rets = dev.equity.apply(daily_returns)
+    bench = [b.name for b in dev.benchmarks]
+    trials = trial_returns(log, rets[[t.name for t in dev.trials]], ds.DEV.name, study=ds.STUDY)
+    rep = run_overfit_check(
+        trials,
+        ds.DEV.name,
+        rets[bench],
+        primary=ds.PRIMARY.name,
+        config=ds.OVERFIT,
+        uncertainty=ds.OVERFIT_UNCERTAINTY,
+    )
+    overfitting.write(rep, out)
+    print(donchian_report.to_markdown(reports, bar, ds.code_hash()))
+    lock.record({"commit": _git_commit(), "metrics_file": "metrics.json", "passed": bar.passed})
+
+    # 4. count this study's use of each stretch of data (once, on the original run)
+    if correction is None:
+        runs = 1
+        data_uses.record(
+            DATA_USES,
+            [
+                data_uses.DataUse(
+                    "crypto_2017_2022",
+                    "2018-09-01 to 2022-12-31",
+                    ds.STUDY,
+                    "development (data already seen)",
+                    runs,
+                ),
+                data_uses.DataUse(
+                    "btc_2013_2017",
+                    "2013-01-01 to 2017-12-31",
+                    ds.STUDY,
+                    "clean check (first use)",
+                    runs,
+                ),
+                data_uses.DataUse(
+                    "crypto_2023_2026",
+                    "2023-01-01 to 2026-10-31",
+                    ds.STUDY,
+                    "second use",
+                    runs,
+                ),
+            ],
+        )
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="quantdesk", description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -482,6 +663,16 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser(
         "etf-freeze", help="freeze the ETF study's two primary rules for the holdout"
     ).set_defaults(func=cmd_etf_freeze)
+    sub.add_parser(
+        "donchian-freeze", help="freeze the crypto Donchian study before its single run"
+    ).set_defaults(func=cmd_donchian_freeze)
+    dr = sub.add_parser("donchian-run", help="the crypto Donchian study's single run")
+    dr.add_argument(
+        "--accept-revision",
+        action="store_true",
+        help="use Bitstamp data that differs from the recorded fingerprint, and report it",
+    )
+    dr.set_defaults(func=cmd_donchian_run)
     sg = sub.add_parser("signal", help="latest targets of the primary rule")
     sg.add_argument("--end", required=True, help="last complete month, YYYY-MM")
     sg.set_defaults(func=cmd_signal)

@@ -1,0 +1,21 @@
+{
+  "note": "Every time a study scored a stretch of market data. Appended by each study's locked run; never edited by hand except the backfill marked as such.",
+  "uses": [
+    {
+      "data": "crypto_2017_2022",
+      "scored": "2018-03-30 to 2022-12-31",
+      "study": "symbols:BTCUSDT,ETHUSDT",
+      "role": "development",
+      "runs": 3,
+      "note": "Backfilled by hand from the trial log when this ledger was created (30 November 2026): the first crypto trend rule and its six variants, three distinct logged runs (code versions a27c9ab, a20ddb8, 3b20899) as engine fixes landed. Identical re-runs are not logged."
+    },
+    {
+      "data": "crypto_2023_2026",
+      "scored": "2023-01-01 to 2026-10-31",
+      "study": "symbols:BTCUSDT,ETHUSDT",
+      "role": "holdout",
+      "runs": 2,
+      "note": "Backfilled by hand from research/holdout/result.json: the first rule's one-time holdout (76867dd) and one declared engine-bug correction run (38bace0)."
+    }
+  ]
+}
