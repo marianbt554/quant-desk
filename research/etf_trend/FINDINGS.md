@@ -100,6 +100,10 @@ result did not repeat, and the protocol says that is enough to stop.
 
 ## What this means for the desk
 
+*Decided by Marian on 30 November 2026, after these results:* both rules are dropped as
+the Trader's signal, and the crash-brake question in point 2 is pre-registered as a PM
+study: [pm_crash_brake/PREREGISTRATION.md](../pm_crash_brake/PREREGISTRATION.md).
+
 1. Neither rule becomes the Trader's main signal on this evidence.
 2. The robust finding is the drawdown cut in big bear markets, bought with lower
    returns and more tax. That is a *risk* tool, which fits the Portfolio Manager's goal
