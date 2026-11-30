@@ -108,6 +108,14 @@ failing brake pass; it can only stop a passing one.
   to cash, the rulebook needs to say whether a selloff buy is paid from that cash or
   from the ETFs still held, and whether the brake's cash counts towards the ETF target.
 
+  *Added 30 November 2026, before any code or run, decided by Marian:* a selloff buy is
+  paid from the brake's cash first, and only from selling ETFs when that cash is not
+  enough (for example when the brake is on and holds no cash). This saves the tax and
+  costs of selling ETFs in a falling market, but it partly undoes the brake during a
+  selloff: cash the brake set aside goes back into a single stock. The effect is
+  bounded by the selloff rule's own caps (10% of ETF holdings per selloff, at most two a
+  year). It does not change this test, which models the ETF holding only.
+
 ## Overfitting check settings
 
 PBO by CSCV with 16 blocks; CPCV with 10 groups, 2 tested at a time, purge 0, embargo 1
