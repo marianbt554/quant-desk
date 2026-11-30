@@ -85,6 +85,12 @@ levels in raw files (no rule result). Nothing in this file was changed because o
 Buy-and-hold of the same four sleeves, 25% each, rebalanced monthly, same costs and tax.
 Also reported, not part of the bar: each sleeve on its own, rule against buy-and-hold.
 
+*Added 30 November 2026, after both runs, from an independent review:* "rebalanced
+monthly" means this benchmark is not true buy-and-hold. Each top-up realises gains, so it
+pays tax every year that a real buy-and-hold investor would defer. The reports now call
+it "equal weight, rebalanced monthly" and show a never-rebalanced buy-and-hold beside it.
+The pass bar is unchanged and still uses this benchmark.
+
 ## Pass bar (each primary rule, judged on its own, both periods)
 
 A rule passes only if **all five** hold:
