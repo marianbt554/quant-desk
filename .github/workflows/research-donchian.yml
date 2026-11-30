@@ -1,0 +1,51 @@
+# The crypto Donchian study's single run on real data (all three periods together). It
+# runs when the frozen spec is committed. After that the only allowed re-run is a
+# correction requested in research/crypto_donchian/run/corrections.json before it runs;
+# the code refuses anything else, and result.json counts every run. Data is fetched and
+# checked before anything is computed, so a data failure leaves no result behind.
+name: research-donchian
+
+on:
+  push:
+    branches-ignore: [main]
+    paths:
+      - "research/crypto_donchian/run/frozen_spec.json"
+      - "research/crypto_donchian/run/corrections.json"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: research-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  donchian-run:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    defaults:
+      run:
+        # pipefail: a crash inside `run | tee` must fail the job, not commit a partial log
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: "3.12"
+      - run: uv sync --frozen
+      - name: Cache verified Binance data
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: data/raw
+          key: binance-1h-all-v1
+      - name: Run the study once (refuses unless the lock allows it)
+        run: uv run quantdesk donchian-run | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Commit results
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add research/crypto_donchian research/trial_log.jsonl research/data_uses.json research/data_manifest.json
+          git commit -m "Crypto Donchian study result for ${GITHUB_SHA::7}"
+          git pull --rebase origin "${GITHUB_REF_NAME}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"

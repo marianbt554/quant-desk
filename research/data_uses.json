@@ -1,0 +1,45 @@
+{
+  "note": "Every time a study scored a stretch of market data. Appended by each study's locked run; never edited by hand except where an entry's note says so.",
+  "uses": [
+    {
+      "data": "crypto_2017_2022",
+      "scored": "2018-03-30 to 2022-12-31",
+      "study": "symbols:BTCUSDT,ETHUSDT",
+      "role": "development",
+      "runs": 3,
+      "note": "Backfilled by hand from the trial log when this ledger was created (30 November 2026): the first crypto trend rule and its six variants, three distinct logged runs (code versions a27c9ab, a20ddb8, 3b20899) as engine fixes landed. Identical re-runs are not logged."
+    },
+    {
+      "data": "crypto_2023_2026",
+      "scored": "2023-01-01 to 2026-10-31",
+      "study": "symbols:BTCUSDT,ETHUSDT",
+      "role": "holdout",
+      "runs": 2,
+      "note": "Backfilled by hand from research/holdout/result.json: the first rule's one-time holdout (76867dd) and one declared engine-bug correction run (38bace0)."
+    },
+    {
+      "data": "crypto_2017_2022",
+      "scored": "2018-09-01 to 2022-12-31",
+      "study": "crypto_donchian_v1",
+      "role": "development (data already seen)",
+      "runs": 1,
+      "note": "The failed first crypto rule (trend_ensemble_vt_stop) was also scored on these days, as an unlogged reference. Note added by hand after the PR 10 review."
+    },
+    {
+      "data": "btc_2013_2017",
+      "scored": "2013-01-01 to 2017-12-31",
+      "study": "crypto_donchian_v1",
+      "role": "clean check (first use)",
+      "runs": 1,
+      "note": "The failed first crypto rule (trend_ensemble_vt_stop) was also scored on these days, as an unlogged reference. Note added by hand after the PR 10 review."
+    },
+    {
+      "data": "crypto_2023_2026",
+      "scored": "2023-01-01 to 2026-10-31",
+      "study": "crypto_donchian_v1",
+      "role": "second use",
+      "runs": 1,
+      "note": "The failed first crypto rule (trend_ensemble_vt_stop) was also scored on these days, as an unlogged reference. Note added by hand after the PR 10 review."
+    }
+  ]
+}
