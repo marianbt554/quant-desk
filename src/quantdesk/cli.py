@@ -237,7 +237,7 @@ def cmd_etf_overfit(args: argparse.Namespace) -> int:
     excess = eq.pct_change().iloc[1:].sub(tbill, axis=0)
     trials = trial_returns(
         TrialLog(TRIAL_LOG),
-        excess.drop(columns=["buy_and_hold", "cash"]),
+        excess.drop(columns=["buy_and_hold", "buy_and_hold_never_rebalanced", "cash"]),
         etf_study.DEV.name,
         study=etf_study.STUDY,
         rtol=1e-7,

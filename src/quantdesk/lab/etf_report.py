@@ -25,9 +25,19 @@ def _yes(flag: bool) -> str:
     return "yes" if flag else "**no**"
 
 
+BENCH_LABEL = "Equal weight, rebalanced monthly"
+HELD_LABEL = "Buy-and-hold, never rebalanced"
+LABELS = {
+    "buy_and_hold": f"{BENCH_LABEL} (benchmark)",
+    "buy_and_hold_never_rebalanced": f"{HELD_LABEL} (added after the run)",
+}
+# Drawdowns closer than this are a tie, not "shallower" (review of PR 6).
+DRAWDOWN_TIE = 0.001
+
+
 def _row(v: VariantResult, primaries: set[str]) -> str:
     p = v.perf
-    name = f"**{v.name}** (primary)" if v.name in primaries else v.name
+    name = f"**{v.name}** (primary)" if v.name in primaries else LABELS.get(v.name, v.name)
     return (
         f"| {name} | {_pct(p.cagr)} | {_pct(v.after_tax_liquidation_cagr)} | {_pct(p.ann_vol)} "
         f"| {p.sharpe:.2f} | {_num(v.probabilistic_sharpe)} | {_num(v.deflated_sharpe)} "
@@ -54,10 +64,17 @@ def to_markdown(r: StudyReport) -> str:
         "the one the pass bar uses. *Switches* counts sleeve signal changes per year; "
         "*trades* counts orders, including monthly top-ups that keep sleeves equal.",
         "",
+        f"The pre-registered benchmark, called buy-and-hold in the pre-registration, is "
+        f"really *{BENCH_LABEL.lower()}*: every top-up sells winners and realises gains, so "
+        f"it pays tax every year that a real buy-and-hold investor would defer. *{HELD_LABEL}* "
+        "buys 25% of each sleeve once and lets the weights drift; it was added after the "
+        "first run, after review, and is reported beside the pass bar, not in it.",
+        "",
         "| Rule | CAGR | After-tax | Vol | Sharpe | PSR | DSR | Max DD | Worst 12m "
         "| Avg invested | Switches/yr | Trades/yr |",
         "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
         _row(r.benchmark, prim),
+        _row(r.held_benchmark, prim),
         *[_row(v, prim) for v in r.variants],
         f"| T-bills (cash) | {_pct(r.cash_cagr)} | {_pct(r.cash_after_tax_cagr)} | | | | "
         "| | | 0% | | |",
@@ -73,24 +90,39 @@ def to_markdown(r: StudyReport) -> str:
             f"1. Beats cash after costs and tax: {_yes(b.beats_cash_after_costs_and_tax)} "
             f"({_pct(v.after_tax_liquidation_cagr)} against {_pct(r.cash_after_tax_cagr)} "
             "for T-bills)",
-            f"2. Sharpe above buy-and-hold: {_yes(b.sharpe_above_buy_and_hold)} "
+            f"2. Sharpe above the benchmark: {_yes(b.sharpe_above_buy_and_hold)} "
             f"({v.perf.sharpe:.2f} against {r.benchmark.perf.sharpe:.2f})",
-            f"3. Shallower worst drawdown than buy-and-hold: "
+            f"3. Shallower worst drawdown than the benchmark: "
             f"{_yes(b.drawdown_below_buy_and_hold)} ({_pct(v.perf.max_drawdown)} against "
-            f"{_pct(r.benchmark.perf.max_drawdown)})",
+            f"{_pct(r.benchmark.perf.max_drawdown)}"
+            + (
+                "; a tie within 0.1 points, which a tie rule would count as not shallower"
+                if abs(v.perf.max_drawdown - r.benchmark.perf.max_drawdown) < DRAWDOWN_TIE
+                else ""
+            )
+            + ")",
             f"4. Timing beats the risk-matched baseline: {_yes(b.timing_beats_risk_matched)} "
-            f"({_pct(v.perf.cagr)} against {_pct(rm.cagr)}: buy-and-hold at "
+            f"({_pct(v.perf.cagr)} against {_pct(rm.cagr)}: the benchmark at "
             f"{rm.weight * 100:.0f}% with the rest in T-bills, same volatility as the rule, "
             f"worst drawdown {_pct(rm.max_drawdown)})",
             f"5. Deflated Sharpe at least {PASS_MIN_DSR}: "
             f"{_yes(b.deflated_sharpe_at_least_095)} ({v.deflated_sharpe:.2f})",
             "",
         ]
+        hb = r.held_benchmark
+        lines += [
+            f"Against {HELD_LABEL.lower()} (not in the pass bar): Sharpe {v.perf.sharpe:.2f} "
+            f"against {hb.perf.sharpe:.2f}, CAGR {_pct(v.perf.cagr)} against "
+            f"{_pct(hb.perf.cagr)}, after-tax {_pct(v.after_tax_liquidation_cagr)} against "
+            f"{_pct(hb.after_tax_liquidation_cagr)}, worst drawdown "
+            f"{_pct(v.perf.max_drawdown)} against {_pct(hb.perf.max_drawdown)}.",
+            "",
+        ]
         we = pr.worst_episode
         lines += [
             f"Worst drawdown: rule {_pct(we['rule']['depth'])} from {we['rule']['peak']} to "
             f"{we['rule']['trough']} (recovered: {we['rule']['recovered'] or 'not yet'}); "
-            f"buy-and-hold {_pct(we['buy_and_hold']['depth'])} from "
+            f"benchmark {_pct(we['buy_and_hold']['depth'])} from "
             f"{we['buy_and_hold']['peak']} to {we['buy_and_hold']['trough']} "
             f"(recovered: {we['buy_and_hold']['recovered'] or 'not yet'}).",
             "",
@@ -99,18 +131,21 @@ def to_markdown(r: StudyReport) -> str:
             bs = pr.bootstrap
             lines += [
                 f"Block bootstrap ({bs.n_paths} resampled histories, blocks of about "
-                f"{bs.mean_block_days:.0f} months, excess returns over T-bills, before tax): "
+                f"{bs.mean_block_days:.0f} months, excess returns over T-bills, after each "
+                "December's tax but before the final sale): "
                 f"excess CAGR {_pct(bs.cagr_p05)} to {_pct(bs.cagr_p95)} (5th to 95th "
                 f"percentile), Sharpe {bs.sharpe_p05:.2f} to {bs.sharpe_p95:.2f}; Sharpe above "
-                f"buy-and-hold's in {bs.prob_sharpe_beats_benchmark * 100:.0f}% of histories, "
-                f"higher excess CAGR in {bs.prob_cagr_beats_benchmark * 100:.0f}%.",
+                f"the benchmark's in {bs.prob_sharpe_beats_benchmark * 100:.0f}% of histories, "
+                f"higher excess CAGR in {bs.prob_cagr_beats_benchmark * 100:.0f}%. Worst "
+                f"drawdown across histories: median {_pct(bs.max_dd_p50)}, 95th percentile "
+                f"{_pct(bs.max_dd_p95)}.",
                 "",
             ]
         else:
             lines += ["Too few months for the block bootstrap (it needs at least 60).", ""]
         if pr.crashes:
             lines += [
-                "| Window | Rule | Buy-and-hold | Risk-matched | Rule max DD | B&H max DD |",
+                "| Window | Rule | Benchmark | Risk-matched | Rule max DD | Benchmark max DD |",
                 "| --- | --- | --- | --- | --- | --- |",
             ]
             for c in pr.crashes:
@@ -123,7 +158,7 @@ def to_markdown(r: StudyReport) -> str:
             lines.append("")
         lines += [
             "| Sensitivity (same rule, not a new trial) | CAGR | Sharpe | After-tax "
-            "| B&H CAGR | B&H Sharpe | B&H after-tax |",
+            "| Benchmark CAGR | Benchmark Sharpe | Benchmark after-tax |",
             "| --- | --- | --- | --- | --- | --- | --- |",
         ]
         for s in pr.sensitivity:
@@ -169,6 +204,8 @@ def to_json(r: StudyReport) -> dict[str, Any]:
         "rule_code_hash": r.code_hash,
         "primaries": [p.name for p in r.primaries],
         "benchmark": _variant_json(r.benchmark),
+        "benchmark_label": BENCH_LABEL,
+        "held_benchmark": _variant_json(r.held_benchmark),
         "variants": [_variant_json(v) for v in r.variants],
         "cash_cagr": r.cash_cagr,
         "cash_after_tax_liquidation_cagr": r.cash_after_tax_cagr,

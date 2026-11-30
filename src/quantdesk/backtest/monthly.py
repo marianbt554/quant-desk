@@ -20,7 +20,11 @@ investor, not tax advice:
   70% of a gain or loss is taxable. Commodity ETCs get none.
 - Interest on cash is taxed in full.
 - Gains and losses are netted within the year; a net loss is carried forward without
-  limit. Tax is paid from cash on 31 December. The saver's allowance
+  limit. Tax is paid from cash at the 31 December close, after that day's trades, so
+  a sale on 31 December is taxed in its own year. When the bill leaves cash below zero
+  (a fully invested portfolio), the shortfall is carried at the T-bill rate until the
+  January rebalance sells to cover it; a German broker would withhold the tax at the
+  sale instead, which the monthly model cannot show. The saver's allowance
   (*Sparer-Pauschbetrag*) is set to 0 by default so the result does not depend on the
   account size.
 - Ignored: the *Vorabpauschale* (an annual advance tax on accumulating funds, which
@@ -154,11 +158,6 @@ def simulate(
             interest = cash_bal * float(c.iloc[i])
             cash_bal += interest
             year_taxable += interest
-            if ts.month == 12:
-                due, carry = tax.tax_for_year(year_taxable, carry)
-                cash_bal -= due
-                taxes += due
-                year_taxable = 0.0
         value = float(cash_bal + units @ level)
         if i < len(dates) - 1:
             target = w[i] * value
@@ -201,11 +200,17 @@ def simulate(
                 n_trades += 1
             value = float(cash_bal + units @ level)
             held_w[i] = units * level / value
+        if ts.month == 12 and i > 0:
+            # the year closes after the 31 December trades, so their gains count in it
+            due, carry = tax.tax_for_year(year_taxable, carry)
+            cash_bal -= due
+            taxes += due
+            year_taxable = 0.0
+            value = float(cash_bal + units @ level)
         equity[i] = value
 
     # after-tax value if everything were sold at the last month-end
-    last = dates[-1]
-    liq_taxable = year_taxable if last.month != 12 else 0.0
+    liq_taxable = year_taxable  # 0 when the last month-end closed a tax year
     liq_cash = cash_bal
     for j, a in enumerate(assets):
         if units[j] <= 0:

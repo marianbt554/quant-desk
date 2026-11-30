@@ -259,6 +259,33 @@ def test_round_trip_costs_and_realised_gain_tax() -> None:
     assert res.equity.iloc[-1] == pytest.approx(10_000 - buy_cost + sell_net - gain * 0.26375)
 
 
+def test_a_sale_on_31_december_is_taxed_in_that_year() -> None:
+    # bought at the end of 2000, up 10% by 31 December 2001 and sold at that close
+    rets = [0.0] * 11 + [0.10] + [0.0] * 12
+    r, c = _one_asset(rets)
+    w = pd.DataFrame({"x": [1.0] * 12 + [0.0] * 13}, index=r.index)
+    res = simulate(r, c, w, {"x": "commodity"}, ZERO_COST, GermanFundTax())
+    assert r.index[12].month == 12
+    tax = 1_000 * 0.26375
+    assert res.tax_paid == pytest.approx(tax)
+    assert res.equity.iloc[12] == pytest.approx(11_000 - tax)
+    assert res.equity.iloc[-1] == pytest.approx(11_000 - tax)
+    assert res.liquidation_value_after_tax == pytest.approx(11_000 - tax)
+
+
+def test_never_rebalanced_benchmark_lets_weights_drift() -> None:
+    d = synthetic(seed=3)
+    rets, cash = d.returns[list(etf_study.ASSETS)], d.cash
+    dates = rets.index[rets.index >= pd.Timestamp("2001-08-31", tz=UTC)]
+    w = pd.DataFrame(0.25, index=dates, columns=list(etf_study.ASSETS))
+    classes = {a: "equity" if a != "gold" else "commodity" for a in etf_study.ASSETS}
+    held = simulate(rets, cash, w, classes, rebalance_band=1.0)
+    monthly = simulate(rets, cash, w, classes)
+    assert held.n_trades == 4
+    assert held.tax_paid < 0.05 * monthly.tax_paid
+    assert held.weights.iloc[-2].max() - held.weights.iloc[-2].min() > 0.01
+
+
 def test_losses_carry_forward_into_next_year() -> None:
     t = GermanFundTax()
     assert t.tax_for_year(-500.0, 0.0) == (0.0, 500.0)

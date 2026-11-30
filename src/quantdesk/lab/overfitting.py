@@ -265,9 +265,13 @@ def to_markdown(r: OverfitReport) -> str:
         "the best in-sample Sharpe is found and ranked out of sample.",
         "",
         f"- **PBO: {p.pbo:.2f}** ({_verdict(p.pbo, p.null_pbo)}).",
-        f"- No-skill baseline for {p.n_strategies} variants: {p.null_pbo:.2f}. With an odd "
-        "number of variants the middle rank has a logit of exactly 0 and counts as at or "
-        f"below the median; strictly below the median: {p.pbo_strict:.2f}.",
+        f"- No-skill baseline for {p.n_strategies} variants: {p.null_pbo:.2f}."
+        + (
+            " With an odd number of variants the middle rank has a logit of exactly 0 and "
+            f"counts as at or below the median; strictly below the median: {p.pbo_strict:.2f}."
+            if p.n_strategies % 2
+            else ""
+        ),
         f"- Bootstrap band ({r.pbo_band.n_paths} histories resampled in blocks of about "
         f"{r.pbo_band.mean_block_days} {u}): {r.pbo_band.p05:.2f} to {r.pbo_band.p95:.2f} "
         f"(5th to 95th percentile), median {r.pbo_band.p50:.2f}.",

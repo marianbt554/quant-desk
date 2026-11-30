@@ -225,7 +225,9 @@ class RiskMatched:
 def risk_matched(rule: pd.Series, bench: pd.Series, cash: pd.Series) -> RiskMatched:
     """The benchmark scaled to the rule's volatility, the rest in T-bills, rebalanced
     monthly at no cost. The weight is set with hindsight from the whole period, which
-    flatters this baseline slightly."""
+    flatters this baseline slightly. The two parts are treated differently: the
+    benchmark part carries its own costs and tax, the T-bill part and the rebalancing
+    between them carry none, a small bias against the rule."""
     rr = rule.pct_change().dropna()
     br = bench.pct_change().dropna().reindex(rr.index)
     w = float(rr.std(ddof=1) / br.std(ddof=1))
@@ -265,7 +267,8 @@ class StudyReport:
     start: pd.Timestamp  # first scored month-end
     end: pd.Timestamp
     variants: list[VariantResult]
-    benchmark: VariantResult
+    benchmark: VariantResult  # equal weight, rebalanced monthly (the pre-registered one)
+    held_benchmark: VariantResult  # equal weight at the start, never rebalanced
     cash_after_tax_cagr: float
     cash_cagr: float
     primaries: list[PrimaryReport]
@@ -352,10 +355,32 @@ def run_study(
         switches = float(sig.diff().abs().sum().sum()) / ((len(dates) - 1) / MONTHS_PER_YEAR)
         return portfolio_weights(sig.fillna(0.0)), switches
 
+    # The pre-registered benchmark: equal weight, rebalanced to 25% each every month.
+    # Each top-up sells winners and realises taxable gains, so it pays tax every year
+    # that a real buy-and-hold investor would defer until the final sale.
     bench_w = pd.DataFrame(1.0 / len(ASSETS), index=dates, columns=list(ASSETS))
     bench_res = sim(bench_w)
     benchmark = _summarise(
         "buy_and_hold", {"rule": "buy_and_hold", "assets": list(ASSETS)}, bench_res, cash, initial
+    )
+    # Added after the first run (review of PR 6), reported beside the pass bar but not
+    # part of it: bought at 25% each once and never rebalanced, so the weights drift.
+    held_res = simulate(
+        rets,
+        cash,
+        bench_w,
+        classes,
+        costs=costs,
+        tax=tax,
+        initial_capital=initial,
+        rebalance_band=1.0,
+    )
+    held_benchmark = _summarise(
+        "buy_and_hold_never_rebalanced",
+        {"rule": "buy_and_hold", "rebalance": "never", "assets": list(ASSETS)},
+        held_res,
+        cash,
+        initial,
     )
 
     results: dict[str, MonthlyResult] = {}
@@ -433,12 +458,17 @@ def run_study(
                 "depth": bep.depth,
             },
         }
+        # one month late: each target is traded a month after the signal that set it
+        # (added after the first run, review of PR 6)
+        late_w = weights[name].shift(1)
+        late_w.iloc[0] = 0.0
         sens = []
-        for label, c2, t2 in (
-            ("costs x5 (0.25% + 25 bp per side)", SENSITIVITY_COSTS, tax),
-            ("no tax", costs, NO_FUND_TAX),
+        for label, w2, c2, t2 in (
+            ("costs x5 (0.25% + 25 bp per side)", weights[name], SENSITIVITY_COSTS, tax),
+            ("no tax", weights[name], costs, NO_FUND_TAX),
+            ("orders one month late (added after the run)", late_w, costs, tax),
         ):
-            r2 = sim(weights[name], c2, t2)
+            r2 = sim(w2, c2, t2)
             b2 = sim(bench_w, c2, t2)
             p2, pb2 = monthly_performance(r2.equity, cash), monthly_performance(b2.equity, cash)
             sens.append(
@@ -490,7 +520,11 @@ def run_study(
             )
 
     equity = pd.DataFrame(
-        {"buy_and_hold": bench_res.equity, "cash": cash_res.equity}
+        {
+            "buy_and_hold": bench_res.equity,
+            "buy_and_hold_never_rebalanced": held_res.equity,
+            "cash": cash_res.equity,
+        }
         | {k: v.equity for k, v in results.items()}
     )
     return StudyReport(
@@ -499,6 +533,7 @@ def run_study(
         end=period.end,
         variants=variants,
         benchmark=benchmark,
+        held_benchmark=held_benchmark,
         cash_after_tax_cagr=after_tax_cagr(cash_res, initial),
         cash_cagr=cash_perf.cagr,
         primaries=prim_reports,

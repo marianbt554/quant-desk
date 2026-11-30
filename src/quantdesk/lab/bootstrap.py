@@ -82,9 +82,15 @@ class BootstrapSummary:
     max_dd_p50: float
     max_dd_p95: float
     worst_month_p05: float  # 1-in-20 worst 30-day return across paths (median path)
+    # (a 30-calendar-day window: 30 periods of daily data, 1 period of monthly data)
     prob_sharpe_beats_benchmark: float
     prob_cagr_beats_benchmark: float
     prob_loss: float
+
+
+def _month_window(ppy: int) -> int:
+    """Periods in about 30 calendar days: 30 for daily data, 1 for monthly."""
+    return max(1, round(30 * ppy / 365))
 
 
 def _path_stats(r: np.ndarray, ppy: int) -> tuple[float, float, float, float]:
@@ -94,7 +100,8 @@ def _path_stats(r: np.ndarray, ppy: int) -> tuple[float, float, float, float]:
     sd = r.std(ddof=1)
     sr = 0.0 if sd == 0 else r.mean() / sd * math.sqrt(ppy)
     mdd = float(-np.min(eq / np.maximum.accumulate(eq) - 1.0))
-    m = eq[30:] / eq[:-30] - 1.0 if len(eq) > 30 else np.array([eq[-1] - 1.0])
+    k = _month_window(ppy)
+    m = eq[k:] / eq[:-k] - 1.0 if len(eq) > k else np.array([eq[-1] - 1.0])
     worst_month = float(np.quantile(m, 0.05))
     return float(cagr), float(sr), mdd, worst_month
 
@@ -161,7 +168,8 @@ def block_bootstrap(
     s = np.ascontiguousarray(df.iloc[:, 0].to_numpy(np.float64))
     b = np.ascontiguousarray(df.iloc[:, 1].to_numpy(np.float64))
     rng = np.random.default_rng(seed)
-    native = resolve(implementation)
+    # the native path statistics use a fixed 30-period window, right only for daily data
+    native = resolve(implementation) if _month_window(periods_per_year) == 30 else None
     if native is None:
         out, bench = _paths_python(s, b, n_paths, mean_block, rng, periods_per_year)
     else:
