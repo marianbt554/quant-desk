@@ -14,15 +14,7 @@ jobs:
       - run: |
           set +e
           probe() { echo "=== $1"; curl -sL -m 60 -A "quantdesk-research" -o out.txt -w "%{http_code} %{size_download} %{content_type}\n" "$2"; head -c 400 out.txt; echo; }
-          probe lbma_gold_pm "https://prices.lbma.org.uk/json/gold_pm.json"
-          probe buba_gold_data "https://api.statistiken.bundesbank.de/rest/data/BBEX3/D.XAU.USD.EA.AC.C04?startPeriod=1998-01-01&endPeriod=1998-02-28"
-          probe buba_gold_c05 "https://api.statistiken.bundesbank.de/rest/download/BBEX3/D.XAU.USD.EA.AC.C05?format=csv&lang=en"
-          probe eia_brent "https://www.eia.gov/dnav/pet/hist_xls/RBRTEd.xls"
-          probe eia_api_page "https://www.eia.gov/dnav/pet/hist/LeafHandler.ashx?n=PET&s=RBRTE&f=M"
-          probe fred_plain "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DCOILBRENTEU"
-          probe gh_oil "https://raw.githubusercontent.com/datasets/oil-prices/main/README.md"
-          probe gh_gold "https://raw.githubusercontent.com/datasets/gold-prices/main/README.md"
-          for code in 990100 990500 990400 984000 902400 990200; do
-            probe "msci_$code" "https://app2.msci.com/products/service/index/indexmaster/getLevelDataForGraph?currency_symbol=USD&index_variant=NETR&start_date=19981231&end_date=20001231&data_frequency=END_OF_MONTH&index_codes=$code"
-          done
-          probe msci_gross_long "https://app2.msci.com/products/service/index/indexmaster/getLevelDataForGraph?currency_symbol=USD&index_variant=GRTR&start_date=19981231&end_date=20001231&data_frequency=END_OF_MONTH&index_codes=990100"
+          probe buba_wt5511 "https://api.statistiken.bundesbank.de/rest/download/BBK01/WT5511?format=csv&lang=en"
+          probe buba_wt5511_data "https://api.statistiken.bundesbank.de/rest/data/BBK01/WT5511?startPeriod=1998-01-01&endPeriod=1998-01-15"
+          probe yahoo_gc "https://query1.finance.yahoo.com/v8/finance/chart/GC%3DF?period1=946684800&period2=949363200&interval=1d"
+          probe snb_cube "https://data.snb.ch/api/cube/devkum/data/csv/en?fromDate=1999-01&toDate=1999-03"
