@@ -1,0 +1,44 @@
+# The PM crash-brake study's single run on real data (periods A and B together). It runs
+# when the frozen spec is committed. After that the only allowed re-run is a correction
+# requested in research/pm_crash_brake/run/corrections.json before it runs; the code
+# refuses anything else, and result.json counts every run.
+name: research-brake
+
+on:
+  push:
+    branches-ignore: [main]
+    paths:
+      - "research/pm_crash_brake/run/frozen_spec.json"
+      - "research/pm_crash_brake/run/corrections.json"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: research-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  brake-run:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: "3.12"
+      - run: uv sync --frozen
+      - name: Run the study once (refuses unless the lock allows it)
+        run: uv run quantdesk brake-run | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Commit results
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add research/pm_crash_brake research/trial_log.jsonl
+          git commit -m "Crash brake study result for ${GITHUB_SHA::7}"
+          git pull --rebase origin "${GITHUB_REF_NAME}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
