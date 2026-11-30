@@ -1,0 +1,297 @@
+{
+  "frozen_after_dev_commit": "434485a",
+  "rule_code_hash": "cc9ac16d0b0385a9",
+  "spec": {
+    "bootstrap": [
+      2000,
+      7.0,
+      7
+    ],
+    "costs": {
+      "fee_rate": 0.004,
+      "slippage_bps": 10.0
+    },
+    "crashes": {
+      "clean_btc": [
+        [
+          "April 2013 crash",
+          "2013-04-09",
+          "2013-04-17"
+        ],
+        [
+          "Mt. Gox bear market",
+          "2013-11-30",
+          "2015-01-14"
+        ],
+        [
+          "China exchange ban",
+          "2017-09-01",
+          "2017-09-15"
+        ]
+      ],
+      "dev": [
+        [
+          "2018 bear market",
+          "2018-01-06",
+          "2018-12-15"
+        ],
+        [
+          "COVID crash",
+          "2020-03-07",
+          "2020-03-16"
+        ],
+        [
+          "May 2021 crash",
+          "2021-05-09",
+          "2021-05-23"
+        ],
+        [
+          "LUNA collapse",
+          "2022-05-04",
+          "2022-05-18"
+        ],
+        [
+          "Celsius / 3AC",
+          "2022-06-08",
+          "2022-06-18"
+        ],
+        [
+          "FTX collapse",
+          "2022-11-05",
+          "2022-11-21"
+        ]
+      ],
+      "second_use": [
+        [
+          "Aug 2024 carry unwind",
+          "2024-07-29",
+          "2024-08-07"
+        ],
+        [
+          "Feb-Apr 2025 sell-off",
+          "2025-01-20",
+          "2025-04-08"
+        ],
+        [
+          "Oct 2025 liquidation cascade",
+          "2025-10-06",
+          "2025-10-17"
+        ]
+      ]
+    },
+    "first_rule_reference": {
+      "atr_window": 14,
+      "lookbacks": [
+        20,
+        50,
+        100,
+        200
+      ],
+      "max_loss_per_trade": 0.02,
+      "name": "trend_ensemble_vt_stop",
+      "rebalance_band": 0.05,
+      "rule": "TrendFollowing",
+      "signal": "sma_ensemble",
+      "stop_atr_mult": 3.0,
+      "symbols": [
+        "BTCUSDT",
+        "ETHUSDT"
+      ],
+      "take_profit_half_at_double": false,
+      "vol_target": 0.2,
+      "vol_window": 60
+    },
+    "gap": 0.3,
+    "outside_paper": {
+      "clean_btc": [
+        "before the paper's sample",
+        "2013-01-01",
+        "2014-12-31"
+      ],
+      "second_use": [
+        "after the paper's sample",
+        "2025-03-20",
+        "2026-10-31"
+      ]
+    },
+    "overfit": {
+      "cpcv_groups": 10,
+      "cpcv_test_groups": 2,
+      "embargo_days": 20,
+      "pbo_splits": 16,
+      "purge_days": 0
+    },
+    "overfit_uncertainty": {
+      "bootstrap_paths": 200,
+      "mean_block_days": 20,
+      "seed": 0
+    },
+    "pass_bar": {
+      "max_drawdown": 0.25,
+      "min_dsr": 0.95
+    },
+    "periods": {
+      "clean_btc": [
+        "2013-01-01",
+        "2017-12-31",
+        "Bitstamp public API, hourly BTC/USD",
+        "2011-12-01"
+      ],
+      "dev": [
+        "2018-09-01",
+        "2022-12-31",
+        "Binance hourly klines (data.binance.vision, checksummed)",
+        "2017-08-17"
+      ],
+      "second_use": [
+        "2023-01-01",
+        "2026-10-31",
+        "Binance hourly klines (data.binance.vision, checksummed)",
+        "2017-08-17"
+      ]
+    },
+    "primary": "donchian_ens",
+    "sensitivity": [
+      [
+        0.001,
+        5.0,
+        0.3
+      ],
+      [
+        0.008,
+        20.0,
+        0.3
+      ],
+      [
+        0.004,
+        10.0,
+        0.0
+      ],
+      [
+        0.004,
+        10.0,
+        0.45
+      ]
+    ],
+    "study": "crypto_donchian_v1",
+    "tax_rate": 0.3,
+    "trials": [
+      {
+        "lag_days": 0,
+        "lookbacks": [
+          5,
+          10,
+          20,
+          30,
+          60,
+          90,
+          150,
+          250,
+          360
+        ],
+        "name": "donchian_ens",
+        "rebalance_band": 0.05,
+        "symbols": [
+          "BTCUSDT",
+          "ETHUSDT"
+        ],
+        "vol_target": 0.25,
+        "vol_window": 90
+      },
+      {
+        "lag_days": 0,
+        "lookbacks": [
+          5,
+          10,
+          20,
+          30,
+          60,
+          90,
+          150,
+          250,
+          360
+        ],
+        "name": "donchian_ens_novt",
+        "rebalance_band": 0.05,
+        "symbols": [
+          "BTCUSDT",
+          "ETHUSDT"
+        ],
+        "vol_target": null,
+        "vol_window": 90
+      },
+      {
+        "lag_days": 0,
+        "lookbacks": [
+          20
+        ],
+        "name": "donchian_20",
+        "rebalance_band": 0.05,
+        "symbols": [
+          "BTCUSDT",
+          "ETHUSDT"
+        ],
+        "vol_target": 0.25,
+        "vol_window": 90
+      },
+      {
+        "lag_days": 1,
+        "lookbacks": [
+          5,
+          10,
+          20,
+          30,
+          60,
+          90,
+          150,
+          250,
+          360
+        ],
+        "name": "donchian_ens_late",
+        "rebalance_band": 0.05,
+        "symbols": [
+          "BTCUSDT",
+          "ETHUSDT"
+        ],
+        "vol_target": 0.25,
+        "vol_window": 90
+      },
+      {
+        "lag_days": 0,
+        "lookbacks": [
+          5,
+          10,
+          20,
+          30,
+          60,
+          90,
+          150,
+          250,
+          360
+        ],
+        "name": "donchian_ens_btc",
+        "rebalance_band": 0.05,
+        "symbols": [
+          "BTCUSDT"
+        ],
+        "vol_target": 0.25,
+        "vol_window": 90
+      }
+    ],
+    "universe": {
+      "clean_btc": [
+        "BTCUSD"
+      ],
+      "dev": [
+        "BTCUSDT",
+        "ETHUSDT"
+      ],
+      "second_use": [
+        "BTCUSDT",
+        "ETHUSDT"
+      ]
+    }
+  },
+  "spec_hash": "f8c40f786cc1252e",
+  "variant": "donchian_ens"
+}
