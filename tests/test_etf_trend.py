@@ -273,6 +273,24 @@ def test_a_sale_on_31_december_is_taxed_in_that_year() -> None:
     assert res.liquidation_value_after_tax == pytest.approx(11_000 - tax)
 
 
+def test_an_unpaid_tax_bill_is_covered_in_january_whatever_the_band() -> None:
+    # bought at the end of 2000; up 50% by June 2001, half sold then (a taxable gain) and
+    # bought back in July, so on 31 December the tax bill leaves cash below zero
+    rets = [0.0] * 5 + [0.50] + [0.0] * 12
+    r, c = _one_asset(rets)
+    w = pd.DataFrame({"x": [1.0] * 6 + [0.5] + [1.0] * 12}, index=r.index)
+    res = simulate(r, c, w, {"x": "equity"}, ZERO_COST, GermanFundTax(), rebalance_band=0.05)
+    dec, jan = r.index[12], r.index[13]
+    assert (dec.month, jan.month) == (12, 1)
+    tax = 2_500 * 0.7 * 0.26375  # well inside the 5-point band
+    assert res.tax_paid == pytest.approx(tax)
+    # the held weight after the December payment shows the shortfall ...
+    assert res.weights.loc[dec, "x"] == pytest.approx(15_000 / (15_000 - tax))
+    # ... and January sells to cover it, so the portfolio never borrows for long
+    assert res.weights.loc[jan, "x"] == pytest.approx(1.0)
+    assert (res.weights["x"].iloc[13:-1] <= 1.0 + 1e-9).all()
+
+
 def test_never_rebalanced_benchmark_lets_weights_drift() -> None:
     d = synthetic(seed=3)
     rets, cash = d.returns[list(etf_study.ASSETS)], d.cash
