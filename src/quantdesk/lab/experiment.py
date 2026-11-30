@@ -16,7 +16,7 @@ from quantdesk.lab.metrics import Performance, daily_returns, performance
 from quantdesk.lab.splits import Period
 from quantdesk.lab.stats import annual_to_period_sharpe, deflated_sharpe, probabilistic_sharpe
 from quantdesk.lab.stress import CrashWindow, WindowResult, inject_gap, replay
-from quantdesk.lab.trial_log import TrialLog
+from quantdesk.lab.trial_log import TrialLog, study_key
 from quantdesk.risk.volatility import CRYPTO_PERIODS_PER_YEAR
 from quantdesk.strategy.trend import BuyAndHold, TrendFollowing, TrendSpec
 
@@ -207,8 +207,12 @@ def run_study(
             code_version=code_version,
         )
 
-    # deflated Sharpe uses every distinct development trial ever logged
-    trial_srs = list(trial_log.distinct_trials("dev").values())
+    # deflated Sharpe uses every distinct development trial ever logged for this study
+    # (other studies share the log and the "dev" period name, but not the study key)
+    this_study = study_key(TrendFollowing(specs[0]).spec())
+    trial_srs = [
+        r.sharpe_per_period for r in trial_log.latest_trials("dev", study=this_study).values()
+    ]
     for vr in variants:
         sr = annual_to_period_sharpe(vr.perf.sharpe, CRYPTO_PERIODS_PER_YEAR)
         vr.deflated_sharpe = deflated_sharpe(

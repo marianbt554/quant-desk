@@ -103,13 +103,21 @@ def pbo_bootstrap(
 
 
 def trial_returns(
-    log: TrialLog, returns: pd.DataFrame, period: str, *, study: str, rtol: float = 1e-9
+    log: TrialLog,
+    returns: pd.DataFrame,
+    period: str,
+    *,
+    study: str,
+    rtol: float = 1e-9,
+    periods_per_year: int = CRYPTO_PERIODS_PER_YEAR,
 ) -> pd.DataFrame:
     """The returns of every distinct trial of `study` logged for `period`, checked
     against the log (`study` is a `trial_log.study_key`).
 
     `returns` holds one column of per-period returns per variant, named as in the log.
     The result has the log's trials in the order they were first tested.
+
+    `periods_per_year` must be the one the logged Sharpe ratios were annualised with.
 
     `rtol` is the allowed relative difference between a column's Sharpe ratio and the
     logged one. Returns straight from a study match to rounding error; equity read back
@@ -141,7 +149,7 @@ def trial_returns(
     cols = []
     for h, rec in trials.items():
         r = returns[rec.variant].dropna()
-        sr = sharpe_ratio(r)
+        sr = sharpe_ratio(r, periods_per_year)
         if len(r) != rec.n_obs or not math.isclose(sr, rec.sharpe_annual, rel_tol=rtol):
             raise TrialCoverageError(
                 f"returns for {rec.variant} ({h}) do not match its logged run: "
@@ -170,6 +178,7 @@ class OverfitReport:
     pbo_band: PBOBand
     cpcv_worst: CPCVResult  # control: keep the *worst* training Sharpe on each split
     uncertainty: UncertaintyConfig
+    obs_unit: str = "days"  # what one row is: "days" or "months"
 
 
 def run_overfit_check(
@@ -180,6 +189,7 @@ def run_overfit_check(
     config: OverfitConfig = REGISTERED,
     periods_per_year: int = CRYPTO_PERIODS_PER_YEAR,
     uncertainty: UncertaintyConfig = ADDED_AFTER_FIRST_RUN,
+    obs_unit: str = "days",
 ) -> OverfitReport:
     """PBO and CPCV of "pick the best Sharpe" over `returns` (already checked by
     `trial_returns`)."""
@@ -217,6 +227,7 @@ def run_overfit_check(
         pbo_band=band,
         cpcv_worst=cpcv_worst,
         uncertainty=uncertainty,
+        obs_unit=obs_unit,
     )
 
 
@@ -237,26 +248,32 @@ def _verdict(pbo: float, null: float) -> str:
 
 def to_markdown(r: OverfitReport) -> str:
     p, c, cfg = r.pbo, r.cpcv, r.config
+    u = r.obs_unit
+    freq = {"days": "Daily", "months": "Monthly"}.get(u, u.capitalize())
     lines = [
         f"# Overfitting check: {r.period} period",
         "",
-        f"Daily returns {r.start:%Y-%m-%d} to {r.end:%Y-%m-%d} ({p.n_obs} days) of all "
+        f"{freq} returns {r.start:%Y-%m-%d} to {r.end:%Y-%m-%d} ({p.n_obs} {u}) of all "
         f"{p.n_strategies} distinct trials in the trial log for this period, checked "
         "against the log. The question is not whether one rule is good, but whether "
         "*choosing the best-looking rule* from this set would have held up.",
         "",
         "## Probability of backtest overfitting (CSCV)",
         "",
-        f"The {p.n_obs} days are cut into {p.n_splits} blocks. For each of the "
+        f"The {p.n_obs} {u} are cut into {p.n_splits} blocks. For each of the "
         f"{p.n_combinations:,} ways to pick half of them as in-sample, the variant with "
         "the best in-sample Sharpe is found and ranked out of sample.",
         "",
         f"- **PBO: {p.pbo:.2f}** ({_verdict(p.pbo, p.null_pbo)}).",
-        f"- No-skill baseline for {p.n_strategies} variants: {p.null_pbo:.2f}. With an odd "
-        "number of variants the middle rank has a logit of exactly 0 and counts as at or "
-        f"below the median; strictly below the median: {p.pbo_strict:.2f}.",
+        f"- No-skill baseline for {p.n_strategies} variants: {p.null_pbo:.2f}."
+        + (
+            " With an odd number of variants the middle rank has a logit of exactly 0 and "
+            f"counts as at or below the median; strictly below the median: {p.pbo_strict:.2f}."
+            if p.n_strategies % 2
+            else ""
+        ),
         f"- Bootstrap band ({r.pbo_band.n_paths} histories resampled in blocks of about "
-        f"{r.pbo_band.mean_block_days} days): {r.pbo_band.p05:.2f} to {r.pbo_band.p95:.2f} "
+        f"{r.pbo_band.mean_block_days} {u}): {r.pbo_band.p05:.2f} to {r.pbo_band.p95:.2f} "
         f"(5th to 95th percentile), median {r.pbo_band.p50:.2f}.",
         f"- Median logit of the pick's out-of-sample rank: {p.median_logit:.2f} "
         "(0 is the median; negative is the bottom half).",
@@ -280,10 +297,10 @@ def to_markdown(r: OverfitReport) -> str:
         "",
         f"{cfg.cpcv_groups} groups, {cfg.cpcv_test_groups} tested at a time: {c.n_splits} "
         f"splits stitched into {c.n_paths} complete out-of-sample paths. Purge "
-        f"{c.purge} days, embargo {c.embargo} days after each test block (the smallest "
-        f"training set kept {c.min_train_rows} days). On each split the variant with the "
-        "best training Sharpe is kept; each path is what that procedure earned on days it "
-        "never trained on.",
+        f"{c.purge} {u}, embargo {c.embargo} {u} after each test block (the smallest "
+        f"training set kept {c.min_train_rows} {u}). On each split the variant with the "
+        "best training Sharpe is kept; each path is what that procedure earned on "
+        f"{u} it never trained on.",
         "",
         "| Statistic | Value |",
         "| --- | --- |",
@@ -320,7 +337,7 @@ def to_markdown(r: OverfitReport) -> str:
         "variants cannot be told apart, not that choosing would cost money in future. "
         "Neither says whether the common idea works; that is the deflated Sharpe's "
         "question.",
-        "- CPCV paths reuse the same days, so they are not independent: their spread "
+        f"- CPCV paths reuse the same {u}, so they are not independent: their spread "
         "understates the true uncertainty.",
         "",
     ]

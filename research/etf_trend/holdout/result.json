@@ -1,0 +1,21 @@
+{
+  "holdout_runs": 2,
+  "runs": [
+    {
+      "commit": "51bf1eb",
+      "dev_history_revised": [],
+      "kind": "original",
+      "metrics_file": "metrics.json",
+      "run": 1
+    },
+    {
+      "commit": "93f0840",
+      "correction_id": 1,
+      "dev_history_revised": [],
+      "kind": "correction",
+      "metrics_file": "metrics.json",
+      "reason": "Re-run the same two frozen rules (spec and rule code unchanged) after fixing an engine bug found by an independent review of PR 6: the year's tax was settled before the 31 December trades, so a sale on that day was taxed a year late. The report also adds a never-rebalanced buy-and-hold and a one-month-late sensitivity beside the pass bar, not in it. No rule parameter changes. Decided before this run: the result replaces the first run's numbers as a correction, the first run stays archived in run1/, and the verdict cannot be upgraded by it. Both rules failed the holdout and stay dropped whatever this run shows; this period has now been seen twice.",
+      "run": 2
+    }
+  ]
+}

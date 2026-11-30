@@ -7,7 +7,9 @@ sleeve.
 This repository is the **testing lab**. Its job is to tell a real edge from a lucky
 backtest, and to say so plainly when a rule has no edge. The first study tests a
 long-or-cash trend-following rule with volatility-targeted sizing on BTC and ETH,
-against simply buying and holding Bitcoin.
+against simply buying and holding Bitcoin. The second tests two published monthly
+trend rules on index and gold ETFs. Both studies fail out of sample, and the write-ups
+say why.
 
 > Research code, not investment advice. Nothing here places orders or holds keys.
 
@@ -69,6 +71,36 @@ counted as a second run, not a new test. The numbers above are from the fixed co
 verdict did not change. Write-ups: [development](research/dev/FINDINGS.md),
 [holdout](research/holdout/FINDINGS.md).
 
+## The second study: published trend rules on ETFs
+
+**Rules** (`strategy/monthly_trend.py`), taken unchanged from the papers so that no
+parameter is fitted to this data: Faber's (2007) 10-month moving average, and the
+long-only form of Moskowitz, Ooi and Pedersen's (2012) 12-month time-series momentum.
+Each runs on four equal sleeves (US, European and world equities, gold), long or cash,
+checked once a month. Data: Kenneth French's data library for the equity markets and
+T-bills, COMEX gold. Costs, a simplified German fund tax (*Abgeltungsteuer* with the 30%
+partial exemption for equity funds), and a benchmark of the same sleeves (equal weight,
+rebalanced monthly; a never-rebalanced buy-and-hold was added after review).
+Everything, including the pass bar and the eight robustness trials, was committed in
+[a pre-registration](research/etf_trend/PREREGISTRATION.md) before the first run.
+
+**Result: both rules passed development and failed the one-time holdout.**
+
+| Period | Benchmark CAGR | Buy-and-hold CAGR | Faber CAGR | Momentum CAGR | Benchmark Sharpe | Buy-and-hold Sharpe | Faber Sharpe | Momentum Sharpe | Benchmark max DD | Buy-and-hold max DD | Faber max DD | Momentum max DD |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Development 2001-09 to 2022-12 | 7.3% | 7.9% | 6.2% | 5.7% | 0.50 | 0.57 | 0.59 | 0.54 | 44% | 33% | 19% | 16% |
+| Holdout 2023-01 to 2026-09 | 20.0% | 20.3% | 13.7% | 15.6% | 1.33 | 1.36 | 0.95 | 1.05 | 8% | 8% | 8% | 8% |
+
+The rules reliably cut the deep drawdowns of 2008 and 2022, but earned less than
+either benchmark, and their edge in risk-adjusted terms was small even in development:
+their Sharpe ratio beat the benchmark's in only 56% to 65% of bootstrap histories, and
+against a never-rebalanced buy-and-hold one roughly ties and the other falls short. In the calm
+bull market of 2023 to 2026 there was no crash to protect against, and they lagged.
+45 months cannot tell a dead rule from a bad stretch, but the protocol says a failed
+holdout is a stop. The overfitting check (PBO, CPCV) shows the lookback barely matters,
+so tuning it would not have helped. Write-up:
+[research/etf_trend/FINDINGS.md](research/etf_trend/FINDINGS.md).
+
 ## Quick start
 
 ```bash
@@ -78,6 +110,8 @@ uv run pytest                # 80+ tests, no network needed
 uv run quantdesk fetch       # download and verify hourly BTC/ETH bars (2017-08 to 2022-12)
 uv run quantdesk dev         # run the development study, writes research/dev/
 uv run quantdesk overfit     # PBO and CPCV over every development trial
+uv run quantdesk etf-dev     # ETF trend study, development period (downloads its data)
+uv run quantdesk etf-overfit # PBO and CPCV over the ETF study's trials
 ```
 
 Optional Rust kernels for the hourly engine loop and the block bootstrap (about 6x
@@ -96,11 +130,13 @@ correction of the same frozen rule requested beforehand in
 ```
 src/quantdesk/
   data/       Binance download + checksum verification, bar building, quality checks,
-              point-in-time universe
+              point-in-time universe; monthly French-library and gold series
   risk/       volatility (rolling, EWMA, ATR), vol targeting, fractional Kelly,
               VaR / CVaR (historical, Student-t), drawdowns, risk-per-trade sizing
-  strategy/   the rule interface and the trend-following rule, plus buy-and-hold
-  backtest/   hourly event-driven engine, cost model, tax lots and tax model
+  strategy/   the rule interface and the trend-following rule, plus buy-and-hold;
+              the two monthly ETF rules
+  backtest/   hourly event-driven engine, cost model, tax lots and tax model;
+              month-end simulator with German fund tax for the ETF study
   lab/        metrics, deflated Sharpe, block bootstrap, crash replays, trial log,
               dev/holdout split and lock, CPCV and PBO, report writer
 native/       optional Rust kernels (PyO3 + maturin): core/ is pure Rust with its own
@@ -118,6 +154,8 @@ docs/         methodology, design notes and performance
 - Cash earns nothing in the simulation. That understates a rule that sits mostly in cash:
   by very roughly 2 points a year in the 2023 to 2026 holdout.
 - Binance prices stand in for the exchange the rule would actually trade on.
+- The ETF study uses index proxies in US dollars with month-end data; see its
+  [findings](research/etf_trend/FINDINGS.md#caveats) for what that leaves out.
 - Crypto history is short. 2017 to 2026 contains only two or three full cycles, so even a
   passing result is weak evidence on its own; paper trading comes next.
 
@@ -130,7 +168,7 @@ No keys, tokens or personal portfolio data live in this repository. See
 
 Bailey and López de Prado (2014), *The Deflated Sharpe Ratio*. Politis and Romano (1994),
 *The Stationary Bootstrap*. Moskowitz, Ooi and Pedersen (2012), *Time Series Momentum*.
-Hurst, Ooi and Pedersen (2017), *A Century of Evidence on Trend-Following Investing*.
+Faber (2007), *A Quantitative Approach to Tactical Asset Allocation*. Hurst, Ooi and Pedersen (2017), *A Century of Evidence on Trend-Following Investing*.
 Liu and Tsyvinski (2021), *Risks and Returns of Cryptocurrency*. Moreira and Muir (2017),
 *Volatility-Managed Portfolios*. Cederburg et al. (2020), *On the Performance of
 Volatility-Managed Portfolios*. Harvey, Liu and Zhu (2016), *... and the Cross-Section of

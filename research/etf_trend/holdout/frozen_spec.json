@@ -1,0 +1,40 @@
+{
+  "frozen_after_dev_commit": "cdd8967",
+  "rule_code_hash": "5274e294e763924b",
+  "spec": {
+    "assets": [
+      "us_equity",
+      "europe_equity",
+      "world_equity",
+      "gold"
+    ],
+    "costs": {
+      "fee_rate": 0.0005,
+      "slippage_bps": 5.0
+    },
+    "holdout": [
+      "2023-01",
+      "2026-09"
+    ],
+    "rules": [
+      {
+        "lookback_months": 10,
+        "name": "sma_10m",
+        "rule": "sma"
+      },
+      {
+        "lookback_months": 12,
+        "name": "tsmom_12m",
+        "rule": "tsmom"
+      }
+    ],
+    "study": "etf_trend_v1",
+    "tax": {
+      "allowance": 0.0,
+      "equity_partial_exemption": 0.3,
+      "rate": 0.26375
+    }
+  },
+  "spec_hash": "e5ef8aa6e71423d3",
+  "variant": "sma_10m+tsmom_12m"
+}
