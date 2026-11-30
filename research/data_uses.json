@@ -16,6 +16,30 @@
       "role": "holdout",
       "runs": 2,
       "note": "Backfilled by hand from research/holdout/result.json: the first rule's one-time holdout (76867dd) and one declared engine-bug correction run (38bace0)."
+    },
+    {
+      "data": "crypto_2017_2022",
+      "scored": "2018-09-01 to 2022-12-31",
+      "study": "crypto_donchian_v1",
+      "role": "development (data already seen)",
+      "runs": 1,
+      "note": ""
+    },
+    {
+      "data": "btc_2013_2017",
+      "scored": "2013-01-01 to 2017-12-31",
+      "study": "crypto_donchian_v1",
+      "role": "clean check (first use)",
+      "runs": 1,
+      "note": ""
+    },
+    {
+      "data": "crypto_2023_2026",
+      "scored": "2023-01-01 to 2026-10-31",
+      "study": "crypto_donchian_v1",
+      "role": "second use",
+      "runs": 1,
+      "note": ""
     }
   ]
 }
