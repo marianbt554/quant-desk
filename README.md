@@ -9,7 +9,8 @@ backtest, and to say so plainly when a rule has no edge. The first study tests a
 long-or-cash trend-following rule with volatility-targeted sizing on BTC and ETH,
 against simply buying and holding Bitcoin. The second tests two published monthly
 trend rules on index and gold ETFs. Both studies fail out of sample, and the write-ups
-say why.
+say why. A third tests a trend "crash brake" for the long-term core, and a fourth a
+published Donchian channel ensemble for crypto; both fail too.
 
 > Research code, not investment advice. Nothing here places orders or holds keys.
 
@@ -114,6 +115,29 @@ so it **failed** and is dropped. Before tax it earned slightly *more* than the s
 the whole cost is tax paid early, and the simplified tax model leaves out the
 *Vorabpauschale*, which would shrink it. Write-up: [research/pm_crash_brake/FINDINGS.md](research/pm_crash_brake/FINDINGS.md).
 
+## Fourth study: a published Donchian trend ensemble for crypto (failed)
+
+The rule from Zarattini, Pagani and Barbon (2025): nine Donchian channels (5 to 360
+days) on daily closes, averaged, sized to 25% volatility, with no leverage and BTC and
+ETH at half capital each. Pre-registered with every deviation from the paper, built on
+synthetic data, frozen, then run once on three periods: development 2018-09 to 2022-12
+(already seen), BTC alone 2013 to 2017 from Bitstamp (never scored before), and 2023-01
+to 2026-10 (the first rule's holdout, so a **second use**, labelled and counted in a new
+data-use ledger).
+
+| Period | Rule CAGR | BTC CAGR | Rule Sharpe | BTC Sharpe | Rule max DD | Deflated Sharpe | Risk-matched BTC CAGR |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Development 2018-09 to 2022-12 | 12.9% | 21.6% | 0.89 | 0.64 | 28.6% | 0.945 | 8.8% |
+| BTC only 2013 to 2017 | 69.1% | 301% | 2.14 | 1.97 | 35.2% | 1.00 | 61.8% |
+| Second use 2023-01 to 2026-10 | 5.8% | 49.5% | 0.49 | 1.10 | 17.6% | 0.79 | 14.9% |
+
+Unlike the first rule, it beat buy-and-hold BTC on Sharpe and beat a risk-matched BTC
+position in two periods, so its timing did add something there. But it **failed**: its
+drawdowns after tax payments were above the 25% bar in those two periods (inside it with
+the tax set to zero, because the drawdowns span the 31 December tax on a strong year),
+and in 2023 to 2026 it clearly lost to BTC, which the second use was registered to be
+able to stop. Write-up: [research/crypto_donchian/FINDINGS.md](research/crypto_donchian/FINDINGS.md).
+
 ## Quick start
 
 ```bash
@@ -126,6 +150,9 @@ uv run quantdesk overfit     # PBO and CPCV over every development trial
 uv run quantdesk etf-dev     # ETF trend study, development period (downloads its data)
 uv run quantdesk etf-overfit # PBO and CPCV over the ETF study's trials
 ```
+
+`quantdesk brake-run` and `quantdesk donchian-run` are each study's single locked run on
+real data; they refuse to run a second time.
 
 Optional Rust kernels for the hourly engine loop and the block bootstrap (about 6x
 faster on a full study, results bit-identical to the Python reference, which stays the
@@ -142,12 +169,13 @@ correction of the same frozen rule requested beforehand in
 
 ```
 src/quantdesk/
-  data/       Binance download + checksum verification, bar building, quality checks,
+  data/       Binance download + checksum verification, Bitstamp hourly history,
+              bar building, quality checks,
               point-in-time universe; monthly French-library and gold series
   risk/       volatility (rolling, EWMA, ATR), vol targeting, fractional Kelly,
               VaR / CVaR (historical, Student-t), drawdowns, risk-per-trade sizing
   strategy/   the rule interface and the trend-following rule, plus buy-and-hold;
-              the two monthly ETF rules
+              the two monthly ETF rules; the crash brake; the Donchian ensemble
   backtest/   hourly event-driven engine, cost model, tax lots and tax model;
               month-end simulator with German fund tax for the ETF study
   lab/        metrics, deflated Sharpe, block bootstrap, crash replays, trial log,
@@ -181,7 +209,8 @@ No keys, tokens or personal portfolio data live in this repository. See
 
 Bailey and López de Prado (2014), *The Deflated Sharpe Ratio*. Politis and Romano (1994),
 *The Stationary Bootstrap*. Moskowitz, Ooi and Pedersen (2012), *Time Series Momentum*.
-Faber (2007), *A Quantitative Approach to Tactical Asset Allocation*. Hurst, Ooi and Pedersen (2017), *A Century of Evidence on Trend-Following Investing*.
+Faber (2007), *A Quantitative Approach to Tactical Asset Allocation*. Zarattini, Pagani
+and Barbon (2025), *Catching Crypto Trends: A Tactical Approach for Bitcoin and Altcoins*. Hurst, Ooi and Pedersen (2017), *A Century of Evidence on Trend-Following Investing*.
 Liu and Tsyvinski (2021), *Risks and Returns of Cryptocurrency*. Moreira and Muir (2017),
 *Volatility-Managed Portfolios*. Cederburg et al. (2020), *On the Performance of
 Volatility-Managed Portfolios*. Harvey, Liu and Zhu (2016), *... and the Cross-Section of

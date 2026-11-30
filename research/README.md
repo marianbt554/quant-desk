@@ -22,6 +22,7 @@ can be traced to a commit.
 | `pm_crash_brake/FINDINGS.md` | by hand, after the run | The crash-brake study's write-up. |
 | `crypto_donchian/PREREGISTRATION.md` | by hand, before any code | The crypto Donchian study's rule, trials, periods, data use status and pass bar. |
 | `crypto_donchian/run/` | `research-donchian` workflow | The study's single locked run (development, clean BTC 2013 to 2017 and second-use 2023 to 2026 together): frozen spec, result, report, equity per period, overfitting check. |
+| `crypto_donchian/FINDINGS.md` | by hand, after the run | The crypto Donchian study's write-up. |
 | `crypto_donchian/data_manifest.json` | `quantdesk donchian-run` | Fingerprint of the Bitstamp BTC/USD series (the API publishes no checksums). |
 | `data_uses.json` | each study's locked run (first entries backfilled by hand) | Every time a study scored a stretch of market data, so a second use is counted. |
 
