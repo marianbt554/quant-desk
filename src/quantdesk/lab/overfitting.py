@@ -10,9 +10,12 @@ input the only possible input:
 - **The returns must be the logged runs.** Each column's Sharpe ratio and length are
   checked against its trial-log record, so returns from different code or data cannot
   be passed off as the logged trial.
+- **Only the trials of one study.** Two studies can share a period name ("dev"), so
+  trials are also matched on `trial_log.study_key`.
 - **The settings are fixed in code before a result is seen** (`REGISTERED`), and git
   shows the order. Trying several settings and reporting the kindest would be the same
-  mistake this check exists to catch.
+  mistake this check exists to catch. Git shows the order of commits, not that nothing
+  ran before the first one, so this is a commitment, not a proof.
 """
 
 from __future__ import annotations
@@ -27,6 +30,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from quantdesk.lab.bootstrap import stationary_bootstrap_indices
 from quantdesk.lab.cpcv import CPCVResult, select_best
 from quantdesk.lab.metrics import sharpe_ratio
 from quantdesk.lab.pbo import PBOResult, pbo_cscv
@@ -52,10 +56,57 @@ class OverfitConfig:
 REGISTERED = OverfitConfig()
 
 
+@dataclass(frozen=True)
+class UncertaintyConfig:
+    bootstrap_paths: int = 200  # resampled histories for the PBO band
+    mean_block_days: int = 20  # stationary bootstrap, about four trading weeks
+    seed: int = 0
+
+
+# Added after the first real run, in review: a band around PBO and the pick-worst CPCV
+# control. They do not change PBO or the CPCV paths; they say how far to trust them.
+ADDED_AFTER_FIRST_RUN = UncertaintyConfig()
+
+
+@dataclass(frozen=True)
+class PBOBand:
+    p05: float
+    p50: float
+    p95: float
+    n_paths: int
+    mean_block_days: int
+
+
+def pbo_bootstrap(
+    returns: np.ndarray,
+    n_splits: int,
+    config: UncertaintyConfig = ADDED_AFTER_FIRST_RUN,
+    periods_per_year: int = CRYPTO_PERIODS_PER_YEAR,
+) -> PBOBand:
+    """How much PBO moves across histories resampled from this one.
+
+    Rows (days) are resampled with a stationary block bootstrap, the same indices for
+    every variant, so correlations between variants and volatility clusters are kept.
+    PBO from a single history of a few similar variants is very uncertain; this band
+    shows how much.
+    """
+    rng = np.random.default_rng(config.seed)
+    t = returns.shape[0]
+    vals = np.empty(config.bootstrap_paths, dtype=np.float64)
+    for i in range(config.bootstrap_paths):
+        idx = stationary_bootstrap_indices(t, config.mean_block_days, rng)
+        vals[i] = pbo_cscv(returns[idx], n_splits, periods_per_year).pbo
+    p05, p50, p95 = np.percentile(vals, [5, 50, 95])
+    return PBOBand(
+        float(p05), float(p50), float(p95), config.bootstrap_paths, config.mean_block_days
+    )
+
+
 def trial_returns(
-    log: TrialLog, returns: pd.DataFrame, period: str, rtol: float = 1e-9
+    log: TrialLog, returns: pd.DataFrame, period: str, *, study: str, rtol: float = 1e-9
 ) -> pd.DataFrame:
-    """The returns of every distinct trial logged for `period`, checked against the log.
+    """The returns of every distinct trial of `study` logged for `period`, checked
+    against the log (`study` is a `trial_log.study_key`).
 
     `returns` holds one column of per-period returns per variant, named as in the log.
     The result has the log's trials in the order they were first tested.
@@ -64,9 +115,9 @@ def trial_returns(
     logged one. Returns straight from a study match to rounding error; equity read back
     from `equity.csv`, which is rounded to cents, moves a Sharpe ratio by about 1e-6.
     """
-    trials = log.latest_trials(period)
+    trials = log.latest_trials(period, study=study)
     if not trials:
-        raise TrialCoverageError(f"the trial log has no {period} trials")
+        raise TrialCoverageError(f"the trial log has no {period} trials for study {study}")
     hashes_by_name: dict[str, list[str]] = defaultdict(list)
     for h, rec in trials.items():
         hashes_by_name[rec.variant].append(h)
@@ -74,7 +125,7 @@ def trial_returns(
     problems: list[str] = []
     unlogged = sorted(set(returns.columns) - set(hashes_by_name))
     if unlogged:
-        problems.append(f"columns not in the trial log: {', '.join(unlogged)}")
+        problems.append(f"columns not in the trial log for study {study}: {', '.join(unlogged)}")
     for name, hashes in hashes_by_name.items():
         if name not in returns.columns:
             problems.append(f"no returns for logged trial {name} ({', '.join(hashes)})")
@@ -116,6 +167,9 @@ class OverfitReport:
     config: OverfitConfig
     pbo: PBOResult
     cpcv: CPCVResult
+    pbo_band: PBOBand
+    cpcv_worst: CPCVResult  # control: keep the *worst* training Sharpe on each split
+    uncertainty: UncertaintyConfig
 
 
 def run_overfit_check(
@@ -125,19 +179,27 @@ def run_overfit_check(
     primary: str | None = None,
     config: OverfitConfig = REGISTERED,
     periods_per_year: int = CRYPTO_PERIODS_PER_YEAR,
+    uncertainty: UncertaintyConfig = ADDED_AFTER_FIRST_RUN,
 ) -> OverfitReport:
     """PBO and CPCV of "pick the best Sharpe" over `returns` (already checked by
     `trial_returns`)."""
     m = returns.to_numpy(dtype=np.float64)
     pbo = pbo_cscv(m, n_splits=config.pbo_splits, periods_per_year=periods_per_year)
-    cpcv = select_best(
-        m,
-        n_groups=config.cpcv_groups,
-        n_test_groups=config.cpcv_test_groups,
-        purge=config.purge_days,
-        embargo=config.embargo_days,
-        periods_per_year=periods_per_year,
-    )
+
+    def cpcv_of(pick: str) -> CPCVResult:
+        return select_best(
+            m,
+            n_groups=config.cpcv_groups,
+            n_test_groups=config.cpcv_test_groups,
+            purge=config.purge_days,
+            embargo=config.embargo_days,
+            periods_per_year=periods_per_year,
+            pick=pick,
+        )
+
+    cpcv = cpcv_of("best")
+    cpcv_worst = cpcv_of("worst")
+    band = pbo_bootstrap(m, config.pbo_splits, uncertainty, periods_per_year)
     bench = benchmark_returns if benchmark_returns is not None else pd.DataFrame()
     return OverfitReport(
         period=period,
@@ -152,19 +214,24 @@ def run_overfit_check(
         config=config,
         pbo=pbo,
         cpcv=cpcv,
+        pbo_band=band,
+        cpcv_worst=cpcv_worst,
+        uncertainty=uncertainty,
     )
 
 
-def _verdict(pbo: float) -> str:
+def _verdict(pbo: float, null: float) -> str:
+    """Plain-language reading of PBO against its no-skill baseline `null`."""
     if pbo < 0.2:
         return "low: the in-sample best tends to stay above the median out of sample"
-    if pbo < 0.5:
-        return "moderate: the in-sample best often drops to the bottom half out of sample"
-    if pbo < 0.7:
-        return "high: picking the in-sample best is about a coin flip out of sample"
+    if pbo < null - 0.1:
+        return "moderate: some sign that the in-sample best stays ahead out of sample"
+    if pbo <= null + 0.15:
+        return "about the no-skill baseline: choosing by backtest adds nothing"
     return (
-        "very high: the in-sample best usually lands in the bottom half out of sample, "
-        "so what made it look best did not repeat"
+        "above the no-skill baseline: the in-sample best usually ranks in the bottom half "
+        "out of sample. With few, similar variants this also happens often under pure "
+        "noise, so read it with the bootstrap band and the pick-worst control below"
     )
 
 
@@ -184,7 +251,13 @@ def to_markdown(r: OverfitReport) -> str:
         f"{p.n_combinations:,} ways to pick half of them as in-sample, the variant with "
         "the best in-sample Sharpe is found and ranked out of sample.",
         "",
-        f"- **PBO: {p.pbo:.2f}** ({_verdict(p.pbo)}).",
+        f"- **PBO: {p.pbo:.2f}** ({_verdict(p.pbo, p.null_pbo)}).",
+        f"- No-skill baseline for {p.n_strategies} variants: {p.null_pbo:.2f}. With an odd "
+        "number of variants the middle rank has a logit of exactly 0 and counts as at or "
+        f"below the median; strictly below the median: {p.pbo_strict:.2f}.",
+        f"- Bootstrap band ({r.pbo_band.n_paths} histories resampled in blocks of about "
+        f"{r.pbo_band.mean_block_days} days): {r.pbo_band.p05:.2f} to {r.pbo_band.p95:.2f} "
+        f"(5th to 95th percentile), median {r.pbo_band.p50:.2f}.",
         f"- Median logit of the pick's out-of-sample rank: {p.median_logit:.2f} "
         "(0 is the median; negative is the bottom half).",
         f"- Out-of-sample Sharpe on in-sample Sharpe of the pick, across combinations: slope "
@@ -219,6 +292,12 @@ def to_markdown(r: OverfitReport) -> str:
         f"| Path Sharpe, maximum | {float(np.max(c.path_sharpe)):.2f} |",
         f"| Best full-period Sharpe of any variant (chosen with hindsight) | "
         f"{max(r.full_sample_sharpe.values()):.2f} |",
+        f"| Worst full-period Sharpe of any variant | {min(r.full_sample_sharpe.values()):.2f} |",
+        f"| Control, keep the *worst* training Sharpe: path median | "
+        f"{r.cpcv_worst.quantile(0.5):.2f} |",
+        f"| Control, keep the worst training Sharpe: path range | "
+        f"{float(np.min(r.cpcv_worst.path_sharpe)):.2f} to "
+        f"{float(np.max(r.cpcv_worst.path_sharpe)):.2f} |",
     ]
     for b, sr in r.benchmark_sharpe.items():
         lines.append(f"| Paths at or below {b} ({sr:.2f}) | {c.share_at_or_below(sr) * 100:.0f}% |")
@@ -232,10 +311,15 @@ def to_markdown(r: OverfitReport) -> str:
         "rule fixed in advance, as the primary was, is judged by its probabilistic and "
         "deflated Sharpe ratios in the study report.",
         "- PBO compares variants with each other. Near-copies that share the same real edge "
-        "and differ only by day-to-day noise give a PBO near 0.5. Well above 0.5 means the "
-        "gaps between them came from a few episodes that did not repeat (the in-sample best "
-        "had its lucky episode in-sample). Either way it says nothing about whether the "
-        "common idea works; that is the CPCV paths' and the deflated Sharpe's question.",
+        "and differ only by day-to-day noise give the no-skill baseline *on average*, but a "
+        "single history scatters widely around it. Both PBO and CPCV split one fixed "
+        "history into complementary parts, so when the variants' full-period results are "
+        "close, whatever leads in training must trail in testing. That is why a pick-worst "
+        "control is shown: if it scores above every variant, the shortfall of the "
+        "pick-best paths is mostly this mirror image, and the honest reading is that the "
+        "variants cannot be told apart, not that choosing would cost money in future. "
+        "Neither says whether the common idea works; that is the deflated Sharpe's "
+        "question.",
         "- CPCV paths reuse the same days, so they are not independent: their spread "
         "understates the true uncertainty.",
         "",
@@ -252,10 +336,14 @@ def to_json(r: OverfitReport) -> dict[str, Any]:
         "variants": r.variants,
         "primary": r.primary,
         "config": asdict(r.config),
+        "added_after_first_run": asdict(r.uncertainty),
         "full_sample_sharpe": r.full_sample_sharpe,
         "benchmark_sharpe": r.benchmark_sharpe,
         "pbo": {
             "pbo": p.pbo,
+            "pbo_strict": p.pbo_strict,
+            "null_pbo": p.null_pbo,
+            "bootstrap": asdict(r.pbo_band),
             "n_splits": p.n_splits,
             "n_combinations": p.n_combinations,
             "n_obs": p.n_obs,
@@ -275,6 +363,7 @@ def to_json(r: OverfitReport) -> dict[str, Any]:
             "min_train_rows": c.min_train_rows,
             "path_sharpe": c.path_sharpe.tolist(),
             "chosen_per_split": [r.variants[i] for i in c.chosen],
+            "control_pick_worst_path_sharpe": r.cpcv_worst.path_sharpe.tolist(),
         },
     }
 

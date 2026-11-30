@@ -28,6 +28,22 @@ def spec_hash(spec: Mapping[str, Any]) -> str:
     return hashlib.sha256(blob.encode()).hexdigest()[:16]
 
 
+def study_key(spec: Mapping[str, Any]) -> str:
+    """Which study a trial belongs to, so checks that need "every trial of this study"
+    do not mix studies that share a period name (two studies can both have a "dev").
+
+    A spec can name its study with a "study" field. Specs without one (all crypto trend
+    trials so far) are keyed by their sorted symbol list, so their spec hashes, and
+    the trial counts built on them, stay unchanged.
+    """
+    if "study" in spec:
+        return str(spec["study"])
+    symbols = spec.get("symbols")
+    if isinstance(symbols, list | tuple) and symbols:
+        return "symbols:" + ",".join(sorted(str(x) for x in symbols))
+    return "unkeyed"
+
+
 @dataclass(frozen=True)
 class TrialRecord:
     variant: str
@@ -100,15 +116,17 @@ class TrialLog:
                 out.append(TrialRecord(**json.loads(line)))
         return out
 
-    def latest_trials(self, period: str = "dev") -> dict[str, TrialRecord]:
+    def latest_trials(
+        self, period: str = "dev", study: str | None = None
+    ) -> dict[str, TrialRecord]:
         """The latest record of each distinct spec tested in `period`, by spec hash.
 
-        Ordered by when each spec was *first* tested, so the order is stable as re-runs
-        are appended.
+        With `study`, only trials whose `study_key` matches. Ordered by when each spec
+        was *first* tested, so the order is stable as re-runs are appended.
         """
         out: dict[str, TrialRecord] = {}
         for r in self.records():
-            if r.period == period:
+            if r.period == period and (study is None or study_key(r.spec) == study):
                 out[r.spec_hash] = r
         return out
 

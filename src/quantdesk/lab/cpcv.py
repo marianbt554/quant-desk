@@ -14,7 +14,10 @@ Two guards keep training data from leaking into the test set:
   day shares information with it. Those training days are removed.
 - **Embargo.** Returns are serially dependent (volatility clusters, positions persist),
   so the days just *after* a test block still carry information about it. A further
-  `embargo` days after each test block are removed from training.
+  `embargo` days after each test block are removed from training. As in López de
+  Prado, the embargo is one-sided; with a purge of 0 the days just *before* a test block
+  stay in training, although volatility clustering works in both directions. For a
+  choice between fixed rules the effect is small.
 
 Only training rows are removed; every test row is kept, so paths are complete.
 
@@ -153,6 +156,7 @@ def select_best(
     purge: int = 0,
     embargo: int = 0,
     periods_per_year: int = CRYPTO_PERIODS_PER_YEAR,
+    pick: str = "best",
 ) -> CPCVResult:
     """CPCV of the procedure "keep the variant with the best training Sharpe".
 
@@ -160,7 +164,16 @@ def select_best(
     split the variant with the best Sharpe on the (purged, embargoed) training rows is
     chosen, and its returns on the test groups are what that split contributes to the
     paths. Ties go to the first column.
+
+    `pick="worst"` keeps the variant with the *worst* training Sharpe instead. It is a
+    control, not a rule: test groups are the fixed history minus the training rows, so
+    when the variants' full-period results are close, the training loser is pushed up
+    out of sample by construction. If "worst" scores above every variant, the gap
+    between "best" and the variants is mostly that mirror image, not a real cost of
+    choosing.
     """
+    if pick not in ("best", "worst"):
+        raise ValueError('pick must be "best" or "worst"')
     m = np.asarray(returns, dtype=np.float64)
     if m.ndim != 2 or m.shape[1] < 1:
         raise ValueError("returns must be a 2-D array with at least one column")
@@ -175,7 +188,7 @@ def select_best(
     train_sr = np.empty(len(splits), dtype=np.float64)
     for i, s in enumerate(splits):
         sr = _sharpe(m[s.train], periods_per_year)
-        chosen[i] = int(np.argmax(sr))
+        chosen[i] = int(np.argmax(sr) if pick == "best" else np.argmin(sr))
         train_sr[i] = sr[chosen[i]]
 
     bounds = block_bounds(t, n_groups)

@@ -3,10 +3,19 @@ cross-validation (CSCV).
 
 The question: if we pick the variant with the best in-sample Sharpe ratio, how often
 does it end up in the *bottom half* of the same variants out of sample? A process with
-no skill picks a variant whose out-of-sample rank is a coin flip, so PBO is near 0.5.
-A real, persistent edge keeps winning out of sample, so PBO is near 0. A PBO near 1
-means the selection actively picks what will do badly (overfitting to noise that
-reverses).
+no skill picks a variant whose out-of-sample rank is uniform, so PBO is near its
+no-skill baseline: 0.5 for an even number of variants, (N + 1) / 2N for an odd number
+(4/7 = 0.571 for seven), because the middle rank has a logit of exactly 0 and counts as
+"at or below the median" (`null_pbo`). A real, persistent edge keeps winning out of
+sample, so PBO is near 0.
+
+A PBO well above the baseline does *not* by itself show that the selection picks what
+will do badly in future. In-sample and out-of-sample are complementary halves of one
+fixed history, so when the variants' full-period results are nearly equal, whatever
+leads in one half must trail in the other. With a handful of similar variants this
+happens often under pure noise: the estimate from one history is very uncertain, so
+report it with a bootstrap band (`overfitting.pbo_bootstrap`). Bailey et al. designed
+the test for large sets of candidates.
 
 Method (Bailey, Borwein, López de Prado and Zhu 2017, section 2):
 
@@ -49,6 +58,7 @@ MAX_SPLITS = 24
 @dataclass(frozen=True)
 class PBOResult:
     pbo: float  # share of combinations where the in-sample best is at or below the OOS median
+    pbo_strict: float  # share where it is strictly below the median (logit < 0)
     n_splits: int  # S, the number of blocks
     n_combinations: int  # C(S, S/2)
     n_strategies: int  # N
@@ -65,6 +75,11 @@ class PBOResult:
     prob_oos_loss: float  # share of combinations where the pick's OOS Sharpe is below 0
 
     @property
+    def null_pbo(self) -> float:
+        """The PBO expected with no skill at all, for this number of variants."""
+        return null_pbo(self.n_strategies)
+
+    @property
     def median_logit(self) -> float:
         return float(np.median(self.logits))
 
@@ -72,6 +87,16 @@ class PBOResult:
         """How often each variant was the in-sample best, as a share of combinations."""
         counts = np.bincount(self.chosen, minlength=self.n_strategies)
         return counts.astype(np.float64) / self.n_combinations
+
+
+def null_pbo(n_strategies: int) -> float:
+    """PBO of a selector with no skill: P(uniform rank r of N has r / (N + 1) <= 1/2).
+
+    That is floor((N + 1) / 2) / N: exactly 0.5 for even N, (N + 1) / 2N for odd N.
+    """
+    if n_strategies < 2:
+        raise ValueError("PBO needs at least two variants")
+    return ((n_strategies + 1) // 2) / n_strategies
 
 
 def block_bounds(n_obs: int, n_blocks: int) -> list[tuple[int, int]]:
@@ -183,6 +208,7 @@ def pbo_cscv(
 
     return PBOResult(
         pbo=float(np.mean(logits <= 0.0)),
+        pbo_strict=float(np.mean(logits < 0.0)),
         n_splits=n_splits,
         n_combinations=len(combos),
         n_strategies=n_strat,

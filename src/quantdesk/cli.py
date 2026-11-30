@@ -19,7 +19,7 @@ from quantdesk.lab.metrics import daily_returns
 from quantdesk.lab.overfitting import run_overfit_check, trial_returns
 from quantdesk.lab.splits import DEV, HOLDOUT, HoldoutLock, HoldoutLockError, Period, truncate_to
 from quantdesk.lab.stress import DEV_CRASHES, HOLDOUT_CRASHES
-from quantdesk.lab.trial_log import TrialLog, spec_hash
+from quantdesk.lab.trial_log import TrialLog, spec_hash, study_key
 from quantdesk.lab.variants import PRIMARY, VARIANTS
 from quantdesk.strategy.base import FLAT
 from quantdesk.strategy.trend import TrendFollowing, TrendSpec
@@ -150,8 +150,19 @@ def cmd_overfit(args: argparse.Namespace) -> int:
         return 2
     rets = equity.apply(daily_returns)
     bench_names = [b["name"] for b in meta["benchmarks"]]
+    log = TrialLog(TRIAL_LOG)
+    # the study is the primary's: every trial of that study must be in the table, and
+    # trials of other studies that share the "dev" period name are left out
+    primary = [r for r in log.latest_trials(DEV.name).values() if r.variant == meta["primary"]]
+    if len(primary) != 1:
+        print(f"primary {meta['primary']} not found once in the trial log", file=sys.stderr)
+        return 2
     trials = trial_returns(
-        TrialLog(TRIAL_LOG), rets.drop(columns=bench_names), DEV.name, rtol=EQUITY_CSV_RTOL
+        log,
+        rets.drop(columns=bench_names),
+        DEV.name,
+        study=study_key(primary[0].spec),
+        rtol=EQUITY_CSV_RTOL,
     )
     rep = run_overfit_check(trials, DEV.name, rets[bench_names], primary=meta["primary"])
     overfitting.write(rep, study)
