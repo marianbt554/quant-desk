@@ -320,3 +320,14 @@ def test_report_renders_and_serialises(tmp_path: Path) -> None:
 def test_registered_settings_are_fixed() -> None:
     # changing these after seeing a result is a new test; this makes the change visible
     assert OverfitConfig(16, 10, 2, 0, 20) == REGISTERED
+
+
+def test_pbo_of_near_copies_with_one_shared_edge_is_about_a_half() -> None:
+    # a common factor with a real edge plus small independent differences: the edge is
+    # real, but which copy wins a half is noise, so the pick is a coin flip out of sample
+    vals = []
+    for seed in range(6):
+        common = noise(1500, 1, seed=100 + seed, mean=0.001, sd=0.02)
+        m = common + noise(1500, 7, seed=200 + seed, sd=0.003)
+        vals.append(pbo_cscv(m, n_splits=16).pbo)
+    assert 0.35 < float(np.mean(vals)) < 0.65

@@ -160,7 +160,12 @@ def _verdict(pbo: float) -> str:
         return "low: the in-sample best tends to stay above the median out of sample"
     if pbo < 0.5:
         return "moderate: the in-sample best often drops to the bottom half out of sample"
-    return "high: picking the in-sample best does no better than a coin flip out of sample"
+    if pbo < 0.7:
+        return "high: picking the in-sample best is about a coin flip out of sample"
+    return (
+        "very high: the in-sample best usually lands in the bottom half out of sample, "
+        "so what made it look best did not repeat"
+    )
 
 
 def to_markdown(r: OverfitReport) -> str:
@@ -182,9 +187,11 @@ def to_markdown(r: OverfitReport) -> str:
         f"- **PBO: {p.pbo:.2f}** ({_verdict(p.pbo)}).",
         f"- Median logit of the pick's out-of-sample rank: {p.median_logit:.2f} "
         "(0 is the median; negative is the bottom half).",
-        f"- Out-of-sample Sharpe on in-sample Sharpe, across combinations: slope "
-        f"{p.degradation_slope:.2f}, intercept {p.degradation_intercept:.2f}. A slope at or "
-        "below zero means a better in-sample Sharpe predicts nothing out of sample.",
+        f"- Out-of-sample Sharpe on in-sample Sharpe of the pick, across combinations: slope "
+        f"{p.degradation_slope:.2f}, intercept {p.degradation_intercept:.2f}. In-sample and "
+        "out-of-sample are complementary halves of one history, so for any single variant "
+        "a better half means a worse other half: a slope near -1 is partly built in, and "
+        "PBO is the number to read.",
         f"- Share of combinations where the pick lost money out of sample: {p.prob_oos_loss:.2f}.",
         "",
         "| Variant | Full-period Sharpe | Picked as in-sample best |",
@@ -224,11 +231,11 @@ def to_markdown(r: OverfitReport) -> str:
         "- PBO and CPCV judge the *selection* among these variants, not any single rule. A "
         "rule fixed in advance, as the primary was, is judged by its probabilistic and "
         "deflated Sharpe ratios in the study report.",
-        "- Variants that are near-copies of each other make the out-of-sample rank close to "
-        "a coin toss even if all of them share a real edge, which pushes PBO towards 0.5. A "
-        "high PBO among similar variants says the differences between them are noise; "
-        "whether the common idea works is the CPCV paths' and the deflated Sharpe's "
-        "question.",
+        "- PBO compares variants with each other. Near-copies that share the same real edge "
+        "and differ only by day-to-day noise give a PBO near 0.5. Well above 0.5 means the "
+        "gaps between them came from a few episodes that did not repeat (the in-sample best "
+        "had its lucky episode in-sample). Either way it says nothing about whether the "
+        "common idea works; that is the CPCV paths' and the deflated Sharpe's question.",
         "- CPCV paths reuse the same days, so they are not independent: their spread "
         "understates the true uncertainty.",
         "",
