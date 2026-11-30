@@ -16,6 +16,10 @@ can be traced to a commit.
 | `etf_trend/holdout/` | `research-etf-holdout` workflow | ETF study, the holdout (2023-01 to 2026-09): one original run, archived in `run1/`, and one declared correction run for an engine bug (`corrections.json`). |
 | `etf_trend/data_manifest.json` | `quantdesk etf-dev` / `etf-holdout` | Fingerprints of the monthly series used, so a vendor revision fails the run. |
 | `etf_trend/FINDINGS.md` | by hand, after both runs | The ETF study's write-up. |
+| `pm_crash_brake/PREREGISTRATION.md` | by hand, before any code | The PM crash-brake study's question, trials, periods and pass bar, with Amendment 1. |
+| `pm_crash_brake/run/` | `research-brake` workflow | The study's single locked run (periods A and B together): frozen spec, result, report, equity, overfitting check. |
+| `pm_crash_brake/data_manifest.json` | `quantdesk brake-run` | Fingerprints of the long monthly series used. |
+| `pm_crash_brake/FINDINGS.md` | by hand, after the run | The crash-brake study's write-up. |
 
 ## Protocol
 
