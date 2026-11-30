@@ -1,0 +1,779 @@
+{
+  "benchmark": {
+    "after_tax_liquidation_cagr": 0.06939176930340607,
+    "avg_exposure": 1.0000003136762232,
+    "deflated_sharpe": null,
+    "fees_paid": 68.07731842628263,
+    "n_trades": 1024,
+    "name": "buy_and_hold",
+    "perf": {
+      "ann_vol": 0.13333178413226968,
+      "cagr": 0.07255093719318961,
+      "excess_cagr": 0.060536381523317084,
+      "kurtosis": 5.477494970140128,
+      "max_drawdown": 0.4392196495113624,
+      "n_months": 256,
+      "sharpe": 0.5042481364069774,
+      "skew": -0.6458775376060815,
+      "sortino": 0.7458481057327382,
+      "worst_12m": -0.40498689074602434,
+      "worst_month": -0.19276293194652472
+    },
+    "probabilistic_sharpe": null,
+    "spec": {
+      "assets": [
+        "us_equity",
+        "europe_equity",
+        "world_equity",
+        "gold"
+      ],
+      "rule": "buy_and_hold"
+    },
+    "switches_per_year": 0.0,
+    "tax_paid": 5568.31442187967,
+    "trades_per_year": 48.0,
+    "turnover_per_year": 0.2554649134712632
+  },
+  "bootstrap": {
+    "sma_10m": {
+      "cagr_p05": 0.014808481215045776,
+      "cagr_p50": 0.04970057816775797,
+      "cagr_p95": 0.08446508829387846,
+      "max_dd_p50": 0.2022006119847536,
+      "max_dd_p95": 0.34015937790899226,
+      "mean_block_days": 6.0,
+      "n_paths": 2000,
+      "prob_cagr_beats_benchmark": 0.295,
+      "prob_loss": 0.0095,
+      "prob_sharpe_beats_benchmark": 0.661,
+      "sharpe_p05": 0.21381384734327585,
+      "sharpe_p50": 0.5971018878703196,
+      "sharpe_p95": 0.9630007951879668,
+      "worst_month_p05": -0.0952927064013931
+    },
+    "tsmom_12m": {
+      "cagr_p05": 0.011200211484526467,
+      "cagr_p50": 0.04462653933653549,
+      "cagr_p95": 0.0783352223398758,
+      "max_dd_p50": 0.21412264359756672,
+      "max_dd_p95": 0.3537423381561056,
+      "mean_block_days": 6.0,
+      "n_paths": 2000,
+      "prob_cagr_beats_benchmark": 0.2355,
+      "prob_loss": 0.013,
+      "prob_sharpe_beats_benchmark": 0.564,
+      "sharpe_p05": 0.17266727980127478,
+      "sharpe_p50": 0.5467358427968109,
+      "sharpe_p95": 0.92866558532383,
+      "worst_month_p05": -0.09919831497370647
+    }
+  },
+  "cash_after_tax_liquidation_cagr": 0.008863852530407224,
+  "cash_cagr": 0.008863852530407224,
+  "crashes": {
+    "sma_10m": [
+      {
+        "buy_and_hold": -0.11917738569536407,
+        "end": "2003-03",
+        "name": "2001-02 bear market",
+        "risk_matched": -0.068368800903021,
+        "rule": 0.0012432905668438021,
+        "start": "2001-08"
+      },
+      {
+        "buy_and_hold": -0.4392196495113624,
+        "end": "2009-02",
+        "name": "Financial crisis",
+        "risk_matched": -0.3055292684134465,
+        "rule": -0.1509029066390436,
+        "start": "2007-10"
+      },
+      {
+        "buy_and_hold": -0.15543950156702235,
+        "end": "2011-09",
+        "name": "Euro crisis",
+        "risk_matched": -0.10380772935511728,
+        "rule": -0.08953710830095074,
+        "start": "2011-04"
+      },
+      {
+        "buy_and_hold": -0.0931212012548367,
+        "end": "2018-12",
+        "name": "Late-2018 sell-off",
+        "risk_matched": -0.059875897324793925,
+        "rule": -0.08848347014180868,
+        "start": "2018-09"
+      },
+      {
+        "buy_and_hold": -0.1627728480102486,
+        "end": "2020-03",
+        "name": "COVID crash",
+        "risk_matched": -0.10777454899672245,
+        "rule": -0.06400155347901226,
+        "start": "2020-01"
+      },
+      {
+        "buy_and_hold": -0.22605803832959104,
+        "end": "2022-09",
+        "name": "2022 rate shock",
+        "risk_matched": -0.15111461985930086,
+        "rule": -0.05638486927796038,
+        "start": "2021-12"
+      }
+    ],
+    "tsmom_12m": [
+      {
+        "buy_and_hold": -0.11917738569536407,
+        "end": "2003-03",
+        "name": "2001-02 bear market",
+        "risk_matched": -0.06800007719688206,
+        "rule": 0.05072016325579565,
+        "start": "2001-08"
+      },
+      {
+        "buy_and_hold": -0.4392196495113624,
+        "end": "2009-02",
+        "name": "Financial crisis",
+        "risk_matched": -0.30447022640108967,
+        "rule": -0.15173061714196,
+        "start": "2007-10"
+      },
+      {
+        "buy_and_hold": -0.15543950156702235,
+        "end": "2011-09",
+        "name": "Euro crisis",
+        "risk_matched": -0.10342548052650058,
+        "rule": -0.15585365650466665,
+        "start": "2011-04"
+      },
+      {
+        "buy_and_hold": -0.0931212012548367,
+        "end": "2018-12",
+        "name": "Late-2018 sell-off",
+        "risk_matched": -0.05963158378021405,
+        "rule": -0.06773355886804355,
+        "start": "2018-09"
+      },
+      {
+        "buy_and_hold": -0.1627728480102486,
+        "end": "2020-03",
+        "name": "COVID crash",
+        "risk_matched": -0.10736796507631885,
+        "rule": -0.12732475355161854,
+        "start": "2020-01"
+      },
+      {
+        "buy_and_hold": -0.22605803832959104,
+        "end": "2022-09",
+        "name": "2022 rate shock",
+        "risk_matched": -0.15055221547510922,
+        "rule": -0.11160499828244996,
+        "start": "2021-12"
+      }
+    ]
+  },
+  "data_hashes": {
+    "cash": "40b21f615d34a8ac",
+    "europe_equity": "28368c709d2482f6",
+    "gold": "9b61889b3f3272c7",
+    "us_equity": "ff1d0494d736f27f",
+    "world_equity": "e5d3d6e53c06a939"
+  },
+  "end": "2022-12",
+  "n_trials": 8,
+  "pass_bar": {
+    "sma_10m": {
+      "beats_cash_after_costs_and_tax": true,
+      "deflated_sharpe_at_least_095": true,
+      "drawdown_below_buy_and_hold": true,
+      "passed": true,
+      "sharpe_above_buy_and_hold": true,
+      "timing_beats_risk_matched": true
+    },
+    "tsmom_12m": {
+      "beats_cash_after_costs_and_tax": true,
+      "deflated_sharpe_at_least_095": true,
+      "drawdown_below_buy_and_hold": true,
+      "passed": true,
+      "sharpe_above_buy_and_hold": true,
+      "timing_beats_risk_matched": true
+    }
+  },
+  "period": "dev",
+  "primaries": [
+    "sma_10m",
+    "tsmom_12m"
+  ],
+  "risk_matched": {
+    "sma_10m": {
+      "cagr": 0.053592675199718665,
+      "max_drawdown": 0.3055292684134465,
+      "sharpe": 0.5042481364069757,
+      "weight": 0.657410045605399
+    },
+    "tsmom_12m": {
+      "cagr": 0.05344743939455232,
+      "max_drawdown": 0.30447022640108967,
+      "sharpe": 0.5042481364069782,
+      "weight": 0.6549152233201092
+    }
+  },
+  "rule_code_hash": "5274e294e763924b",
+  "sensitivity": {
+    "sma_10m": [
+      {
+        "after_tax_liquidation_cagr": 0.05591137515080158,
+        "bh_after_tax_liquidation_cagr": 0.06814625923229722,
+        "bh_cagr": 0.07165884046400728,
+        "bh_sharpe": 0.4978881868101794,
+        "cagr": 0.056161690207829906,
+        "case": "costs x5 (0.25% + 25 bp per side)",
+        "sharpe": 0.5289833601286605
+      },
+      {
+        "after_tax_liquidation_cagr": 0.0757253557032751,
+        "bh_after_tax_liquidation_cagr": 0.0833313853181965,
+        "bh_cagr": 0.08343295240491688,
+        "bh_sharpe": 0.5795058701504237,
+        "cagr": 0.07577541222703066,
+        "case": "no tax",
+        "sharpe": 0.7666862489666778
+      }
+    ],
+    "tsmom_12m": [
+      {
+        "after_tax_liquidation_cagr": 0.05276947361817519,
+        "bh_after_tax_liquidation_cagr": 0.06814625923229722,
+        "bh_cagr": 0.07165884046400728,
+        "bh_sharpe": 0.4978881868101794,
+        "cagr": 0.05276947361817519,
+        "case": "costs x5 (0.25% + 25 bp per side)",
+        "sharpe": 0.4963050302370904
+      },
+      {
+        "after_tax_liquidation_cagr": 0.06994213998366106,
+        "bh_after_tax_liquidation_cagr": 0.0833313853181965,
+        "bh_cagr": 0.08343295240491688,
+        "bh_sharpe": 0.5795058701504237,
+        "cagr": 0.06994213998366106,
+        "case": "no tax",
+        "sharpe": 0.6936100982675741
+      }
+    ]
+  },
+  "sleeves": [
+    {
+      "asset": "us_equity",
+      "avg_exposure": 0.7421875,
+      "bh_cagr": 0.08351074352919596,
+      "bh_max_drawdown": 0.5031170717166416,
+      "bh_sharpe": 0.5151258917339769,
+      "cagr": 0.0879865366226138,
+      "max_drawdown": 0.18134351698080475,
+      "rule": "sma_10m",
+      "sharpe": 0.765505064301463
+    },
+    {
+      "asset": "europe_equity",
+      "avg_exposure": 0.65625,
+      "bh_cagr": 0.063084432880268,
+      "bh_max_drawdown": 0.5896683558875941,
+      "bh_sharpe": 0.3587478658651785,
+      "cagr": 0.05982438420592784,
+      "max_drawdown": 0.32510726330309225,
+      "rule": "sma_10m",
+      "sharpe": 0.43782688040922835
+    },
+    {
+      "asset": "world_equity",
+      "avg_exposure": 0.7265625,
+      "bh_cagr": 0.0731403433984621,
+      "bh_max_drawdown": 0.5362170658912904,
+      "bh_sharpe": 0.45163167483167654,
+      "cagr": 0.07585055979930266,
+      "max_drawdown": 0.20345973432948938,
+      "rule": "sma_10m",
+      "sharpe": 0.655398229834487
+    },
+    {
+      "asset": "gold",
+      "avg_exposure": 0.69921875,
+      "bh_cagr": 0.09291358234977909,
+      "bh_max_drawdown": 0.41933184620584585,
+      "bh_sharpe": 0.543714644744692,
+      "cagr": 0.06643392434582363,
+      "max_drawdown": 0.3752145730366412,
+      "rule": "sma_10m",
+      "sharpe": 0.45145543702212343
+    },
+    {
+      "asset": "us_equity",
+      "avg_exposure": 0.75,
+      "bh_cagr": 0.08351074352919596,
+      "bh_max_drawdown": 0.5031170717166416,
+      "bh_sharpe": 0.5151258917339769,
+      "cagr": 0.0778409315206503,
+      "max_drawdown": 0.23674171271825328,
+      "rule": "tsmom_12m",
+      "sharpe": 0.6123863962064732
+    },
+    {
+      "asset": "europe_equity",
+      "avg_exposure": 0.57421875,
+      "bh_cagr": 0.063084432880268,
+      "bh_max_drawdown": 0.5896683558875941,
+      "bh_sharpe": 0.3587478658651785,
+      "cagr": 0.04882436715210048,
+      "max_drawdown": 0.35434717462642995,
+      "rule": "tsmom_12m",
+      "sharpe": 0.3865551828704074
+    },
+    {
+      "asset": "world_equity",
+      "avg_exposure": 0.671875,
+      "bh_cagr": 0.0731403433984621,
+      "bh_max_drawdown": 0.5362170658912904,
+      "bh_sharpe": 0.45163167483167654,
+      "cagr": 0.06342015447071025,
+      "max_drawdown": 0.2727809179198235,
+      "rule": "tsmom_12m",
+      "sharpe": 0.5249882870483324
+    },
+    {
+      "asset": "gold",
+      "avg_exposure": 0.69140625,
+      "bh_cagr": 0.09291358234977909,
+      "bh_max_drawdown": 0.41933184620584585,
+      "bh_sharpe": 0.543714644744692,
+      "cagr": 0.07570705594996574,
+      "max_drawdown": 0.2852926163312207,
+      "rule": "tsmom_12m",
+      "sharpe": 0.4899998415122226
+    }
+  ],
+  "sources": {
+    "cash": "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/F-F_Research_Data_Factors_CSV.zip (RF)",
+    "europe_equity": "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/Europe_3_Factors_CSV.zip (Mkt-RF + RF)",
+    "gold": "https://query1.finance.yahoo.com/v8/finance/chart/GC=F (daily close, last of each month; first return 2000-09)",
+    "us_equity": "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/F-F_Research_Data_Factors_CSV.zip (Mkt-RF + RF)",
+    "world_equity": "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/Developed_3_Factors_CSV.zip (Mkt-RF + RF)"
+  },
+  "start": "2001-09",
+  "study": "etf_trend_v1",
+  "variants": [
+    {
+      "after_tax_liquidation_cagr": 0.06171576030247672,
+      "avg_exposure": 0.7060793630869903,
+      "deflated_sharpe": 0.991341083480735,
+      "fees_paid": 436.9936687073243,
+      "n_trades": 786,
+      "name": "sma_10m",
+      "perf": {
+        "ann_vol": 0.08765365428704462,
+        "cagr": 0.06176611313928393,
+        "excess_cagr": 0.0497515574694114,
+        "kurtosis": 3.99673455756169,
+        "max_drawdown": 0.17403095199611152,
+        "n_months": 256,
+        "sharpe": 0.5929770688762457,
+        "skew": -0.006220499978823119,
+        "sortino": 0.9518965964851311,
+        "worst_12m": -0.15866162569425912,
+        "worst_month": -0.0703369215350258
+      },
+      "probabilistic_sharpe": 0.9965596467183695,
+      "spec": {
+        "assets": [
+          "us_equity",
+          "europe_equity",
+          "world_equity",
+          "gold"
+        ],
+        "costs": {
+          "fee_rate": 0.0005,
+          "slippage_bps": 5.0
+        },
+        "lookback_months": 10,
+        "period": "dev",
+        "rule": "sma",
+        "rule_code_hash": "5274e294e763924b",
+        "study": "etf_trend_v1",
+        "tax": {
+          "allowance": 0.0,
+          "equity_partial_exemption": 0.3,
+          "rate": 0.26375
+        }
+      },
+      "switches_per_year": 6.140625,
+      "tax_paid": 6808.740120342418,
+      "trades_per_year": 36.84375,
+      "turnover_per_year": 1.7233587737944578
+    },
+    {
+      "after_tax_liquidation_cagr": 0.058675158134922745,
+      "avg_exposure": 0.6689860919344333,
+      "deflated_sharpe": 0.9893036161799147,
+      "fees_paid": 580.2930697541647,
+      "n_trades": 788,
+      "name": "sma_6m",
+      "perf": {
+        "ann_vol": 0.08450779055892946,
+        "cagr": 0.05873720256120407,
+        "excess_cagr": 0.04672264689133154,
+        "kurtosis": 3.734871533672835,
+        "max_drawdown": 0.14326203832683249,
+        "n_months": 256,
+        "sharpe": 0.5772609064706986,
+        "skew": -0.06310414468152992,
+        "sortino": 0.9255498155266415,
+        "worst_12m": -0.1225053409179655,
+        "worst_month": -0.06900654147555352
+      },
+      "probabilistic_sharpe": 0.995637377832034,
+      "spec": {
+        "assets": [
+          "us_equity",
+          "europe_equity",
+          "world_equity",
+          "gold"
+        ],
+        "costs": {
+          "fee_rate": 0.0005,
+          "slippage_bps": 5.0
+        },
+        "lookback_months": 6,
+        "period": "dev",
+        "rule": "sma",
+        "rule_code_hash": "5274e294e763924b",
+        "study": "etf_trend_v1",
+        "tax": {
+          "allowance": 0.0,
+          "equity_partial_exemption": 0.3,
+          "rate": 0.26375
+        }
+      },
+      "switches_per_year": 9.84375,
+      "tax_paid": 6271.81486222554,
+      "trades_per_year": 36.9375,
+      "turnover_per_year": 2.485902198846369
+    },
+    {
+      "after_tax_liquidation_cagr": 0.06832840600167422,
+      "avg_exposure": 0.6933922237307619,
+      "deflated_sharpe": 0.9966399325753535,
+      "fees_paid": 505.8844203421094,
+      "n_trades": 784,
+      "name": "sma_8m",
+      "perf": {
+        "ann_vol": 0.08807686786804944,
+        "cagr": 0.06837921788010592,
+        "excess_cagr": 0.056364662210233396,
+        "kurtosis": 4.038706682137706,
+        "max_drawdown": 0.1321181148009234,
+        "n_months": 256,
+        "sharpe": 0.6608300035381671,
+        "skew": 0.10808646177825673,
+        "sortino": 1.0951462895369317,
+        "worst_12m": -0.11797113546919358,
+        "worst_month": -0.0690065414801907
+      },
+      "probabilistic_sharpe": 0.9987998293783122,
+      "spec": {
+        "assets": [
+          "us_equity",
+          "europe_equity",
+          "world_equity",
+          "gold"
+        ],
+        "costs": {
+          "fee_rate": 0.0005,
+          "slippage_bps": 5.0
+        },
+        "lookback_months": 8,
+        "period": "dev",
+        "rule": "sma",
+        "rule_code_hash": "5274e294e763924b",
+        "study": "etf_trend_v1",
+        "tax": {
+          "allowance": 0.0,
+          "equity_partial_exemption": 0.3,
+          "rate": 0.26375
+        }
+      },
+      "switches_per_year": 7.125,
+      "tax_paid": 8102.865632093899,
+      "trades_per_year": 36.75,
+      "turnover_per_year": 1.911281393545831
+    },
+    {
+      "after_tax_liquidation_cagr": 0.061057229225163434,
+      "avg_exposure": 0.7002158692549614,
+      "deflated_sharpe": 0.9911152874836489,
+      "fees_paid": 368.74484050187743,
+      "n_trades": 772,
+      "name": "sma_12m",
+      "perf": {
+        "ann_vol": 0.08595258145372689,
+        "cagr": 0.0610696620091602,
+        "excess_cagr": 0.04905510633928767,
+        "kurtosis": 3.6169088464020542,
+        "max_drawdown": 0.2265136557068287,
+        "n_months": 256,
+        "sharpe": 0.5960857935836903,
+        "skew": -0.1405118909297943,
+        "sortino": 0.9432895493056432,
+        "worst_12m": -0.19859679243488804,
+        "worst_month": -0.07954125156035774
+      },
+      "probabilistic_sharpe": 0.9964260255942922,
+      "spec": {
+        "assets": [
+          "us_equity",
+          "europe_equity",
+          "world_equity",
+          "gold"
+        ],
+        "costs": {
+          "fee_rate": 0.0005,
+          "slippage_bps": 5.0
+        },
+        "lookback_months": 12,
+        "period": "dev",
+        "rule": "sma",
+        "rule_code_hash": "5274e294e763924b",
+        "study": "etf_trend_v1",
+        "tax": {
+          "allowance": 0.0,
+          "equity_partial_exemption": 0.3,
+          "rate": 0.26375
+        }
+      },
+      "switches_per_year": 5.15625,
+      "tax_paid": 6513.897535243798,
+      "trades_per_year": 36.1875,
+      "turnover_per_year": 1.4665376100458112
+    },
+    {
+      "after_tax_liquidation_cagr": 0.05711863687376928,
+      "avg_exposure": 0.6718960853517915,
+      "deflated_sharpe": 0.9831223330168288,
+      "fees_paid": 337.0811150552231,
+      "n_trades": 737,
+      "name": "tsmom_12m",
+      "perf": {
+        "ann_vol": 0.087321015180654,
+        "cagr": 0.05711863687376928,
+        "excess_cagr": 0.04510408120389675,
+        "kurtosis": 4.1318991235048435,
+        "max_drawdown": 0.1619576757195098,
+        "n_months": 256,
+        "sharpe": 0.5452410883696599,
+        "skew": -0.2661406766258483,
+        "sortino": 0.8473521676673743,
+        "worst_12m": -0.12615876191418485,
+        "worst_month": -0.09957994996151998
+      },
+      "probabilistic_sharpe": 0.9926519977025883,
+      "spec": {
+        "assets": [
+          "us_equity",
+          "europe_equity",
+          "world_equity",
+          "gold"
+        ],
+        "costs": {
+          "fee_rate": 0.0005,
+          "slippage_bps": 5.0
+        },
+        "lookback_months": 12,
+        "period": "dev",
+        "rule": "tsmom",
+        "rule_code_hash": "5274e294e763924b",
+        "study": "etf_trend_v1",
+        "tax": {
+          "allowance": 0.0,
+          "equity_partial_exemption": 0.3,
+          "rate": 0.26375
+        }
+      },
+      "switches_per_year": 4.59375,
+      "tax_paid": 6045.198630801786,
+      "trades_per_year": 34.546875,
+      "turnover_per_year": 1.3541664786212928
+    },
+    {
+      "after_tax_liquidation_cagr": 0.0533301499554959,
+      "avg_exposure": 0.6338331363279961,
+      "deflated_sharpe": 0.9801164782886184,
+      "fees_paid": 645.5340280815149,
+      "n_trades": 768,
+      "name": "tsmom_3m",
+      "perf": {
+        "ann_vol": 0.0840190314158343,
+        "cagr": 0.0533918811336922,
+        "excess_cagr": 0.04137732546381967,
+        "kurtosis": 4.053301875403499,
+        "max_drawdown": 0.16620930730296135,
+        "n_months": 256,
+        "sharpe": 0.5192303703736969,
+        "skew": 0.042795163207944145,
+        "sortino": 0.8339777253642492,
+        "worst_12m": -0.13533398438490873,
+        "worst_month": -0.06902395744911038
+      },
+      "probabilistic_sharpe": 0.9913622008293729,
+      "spec": {
+        "assets": [
+          "us_equity",
+          "europe_equity",
+          "world_equity",
+          "gold"
+        ],
+        "costs": {
+          "fee_rate": 0.0005,
+          "slippage_bps": 5.0
+        },
+        "lookback_months": 3,
+        "period": "dev",
+        "rule": "tsmom",
+        "rule_code_hash": "5274e294e763924b",
+        "study": "etf_trend_v1",
+        "tax": {
+          "allowance": 0.0,
+          "equity_partial_exemption": 0.3,
+          "rate": 0.26375
+        }
+      },
+      "switches_per_year": 11.296875,
+      "tax_paid": 5508.147721645282,
+      "trades_per_year": 36.0,
+      "turnover_per_year": 2.88764381181579
+    },
+    {
+      "after_tax_liquidation_cagr": 0.06319850202395516,
+      "avg_exposure": 0.6640938302346672,
+      "deflated_sharpe": 0.9950113107247235,
+      "fees_paid": 467.7511016848004,
+      "n_trades": 753,
+      "name": "tsmom_6m",
+      "perf": {
+        "ann_vol": 0.08471906781440842,
+        "cagr": 0.06321095989800485,
+        "excess_cagr": 0.05119640422813232,
+        "kurtosis": 4.179180692641148,
+        "max_drawdown": 0.14416085780004162,
+        "n_months": 256,
+        "sharpe": 0.6259532401499798,
+        "skew": 0.21843692762197076,
+        "sortino": 1.0506687148407647,
+        "worst_12m": -0.12823571984220028,
+        "worst_month": -0.06856830507113654
+      },
+      "probabilistic_sharpe": 0.9981649513228316,
+      "spec": {
+        "assets": [
+          "us_equity",
+          "europe_equity",
+          "world_equity",
+          "gold"
+        ],
+        "costs": {
+          "fee_rate": 0.0005,
+          "slippage_bps": 5.0
+        },
+        "lookback_months": 6,
+        "period": "dev",
+        "rule": "tsmom",
+        "rule_code_hash": "5274e294e763924b",
+        "study": "etf_trend_v1",
+        "tax": {
+          "allowance": 0.0,
+          "equity_partial_exemption": 0.3,
+          "rate": 0.26375
+        }
+      },
+      "switches_per_year": 6.984375,
+      "tax_paid": 7013.061033302947,
+      "trades_per_year": 35.296875,
+      "turnover_per_year": 1.7968878321978605
+    },
+    {
+      "after_tax_liquidation_cagr": 0.05546886002059859,
+      "avg_exposure": 0.6777560981962141,
+      "deflated_sharpe": 0.9788917350827161,
+      "fees_paid": 334.3420607021251,
+      "n_trades": 747,
+      "name": "tsmom_9m",
+      "perf": {
+        "ann_vol": 0.08682561854940138,
+        "cagr": 0.05546886002059859,
+        "excess_cagr": 0.04345430435072606,
+        "kurtosis": 4.455855689858833,
+        "max_drawdown": 0.18886425555746922,
+        "n_months": 256,
+        "sharpe": 0.529911784937818,
+        "skew": -0.42653645727659334,
+        "sortino": 0.7980185013712691,
+        "worst_12m": -0.14927114821132592,
+        "worst_month": -0.09980511292557226
+      },
+      "probabilistic_sharpe": 0.9904771135460557,
+      "spec": {
+        "assets": [
+          "us_equity",
+          "europe_equity",
+          "world_equity",
+          "gold"
+        ],
+        "costs": {
+          "fee_rate": 0.0005,
+          "slippage_bps": 5.0
+        },
+        "lookback_months": 9,
+        "period": "dev",
+        "rule": "tsmom",
+        "rule_code_hash": "5274e294e763924b",
+        "study": "etf_trend_v1",
+        "tax": {
+          "allowance": 0.0,
+          "equity_partial_exemption": 0.3,
+          "rate": 0.26375
+        }
+      },
+      "switches_per_year": 4.96875,
+      "tax_paid": 5643.924497240663,
+      "trades_per_year": 35.015625,
+      "turnover_per_year": 1.4134672283323406
+    }
+  ],
+  "worst_drawdown": {
+    "sma_10m": {
+      "buy_and_hold": {
+        "depth": 0.4392196495113624,
+        "peak": "2007-10",
+        "recovered": "2011-03",
+        "trough": "2009-02"
+      },
+      "rule": {
+        "depth": 0.17403095199611152,
+        "peak": "2011-04",
+        "recovered": "2013-09",
+        "trough": "2012-05"
+      }
+    },
+    "tsmom_12m": {
+      "buy_and_hold": {
+        "depth": 0.4392196495113624,
+        "peak": "2007-10",
+        "recovered": "2011-03",
+        "trough": "2009-02"
+      },
+      "rule": {
+        "depth": 0.1619576757195098,
+        "peak": "2007-10",
+        "recovered": "2010-12",
+        "trough": "2008-12"
+      }
+    }
+  }
+}
