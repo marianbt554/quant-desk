@@ -46,6 +46,8 @@ jobs:
         run: uv run quantdesk fetch --end 2022-12
       - name: Run the development study
         run: uv run quantdesk dev | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Overfitting check over every development trial
+        run: uv run quantdesk overfit | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Commit results
         run: |
           git config user.name "github-actions[bot]"

@@ -8,6 +8,7 @@ can be traced to a commit.
 | `trial_log.jsonl` | every study run | Append-only log of every variant tested, with its spec hash and metrics. Never edited by hand. |
 | `data_manifest.json` | `quantdesk fetch` | SHA-256 of every market data file used. |
 | `dev/` | `research-dev` workflow | Development-period study (2017-08 to 2022-12): report, metrics, daily equity. |
+| `dev/overfitting.md`, `dev/overfitting.json` | `quantdesk overfit` (in the `research-dev` workflow) | PBO and CPCV over every development trial in the trial log. |
 | `holdout/frozen_spec.json` | `quantdesk freeze` | The rule frozen before the holdout, with its hash. |
 | `holdout/` | `research-holdout` workflow | The out-of-sample run (2023-01 to 2026-10), and any pre-registered correction runs. |
 

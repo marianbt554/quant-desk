@@ -116,3 +116,24 @@ Missing hours are simply skipped; no prices are invented.
 
 None of these results was used to change the rule. The primary went to the 2023-2026
 holdout exactly as registered. The variants were not tested on the holdout.
+
+## Overfitting check (added after the holdout, development data only)
+
+Run later with `quantdesk overfit` on the committed development outputs, with settings
+registered in code before this first run. Full output: [overfitting.md](overfitting.md).
+
+- **PBO 0.93.** Over 12,870 halvings of 2018 to 2022, the variant with the best in-sample
+  Sharpe ranked in the bottom half out of sample 93% of the time. A one-off check after the
+  registered run, with 8 to 20 blocks instead of 16, gave 0.87 to 0.94, so this is not a
+  product of the block count.
+- **CPCV.** Picking the best training Sharpe on each of 45 purged and embargoed splits
+  earned a Sharpe of 0.32 to 0.55 on the 9 out-of-sample paths (median 0.40). Every path
+  is below buy-and-hold BTC (0.62) and below the pre-registered primary over the same
+  days (0.69). The best variant chosen with hindsight shows 0.75.
+
+**What it means.** The seven variants are near-copies (daily return correlations 0.83 to
+0.99), and the gaps between their Sharpe ratios came from a few episodes that did not
+repeat. Choosing among them by backtest would have done worse than not choosing.
+This does not change the verdict on the primary, which was fixed before any result and
+failed on its own terms. It confirms two rules of the protocol: variants are robustness
+checks, not candidates to pick from, and a failed rule is not re-tuned on the same data.
