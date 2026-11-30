@@ -1,0 +1,4 @@
+# False positive: a GitHub Actions cache key ("binance-1h-2017-08-to-2026-10-v1") in an
+# earlier commit of the Donchian study's workflow matched the generic-api-key rule. The
+# key was renamed in the next commit; this entry only stops the old commit failing scans.
+848e38e52fb44be7d2d4687b1a692d70774627fe:.github/workflows/research-donchian.yml:generic-api-key:41
