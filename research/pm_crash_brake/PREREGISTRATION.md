@@ -102,10 +102,11 @@ failing brake pass; it can only stop a passing one.
 - **Fail:** the brake is no better than holding less equity. The PM keeps fixed targets
   and the selloff rule as they are, and this idea is dropped, not re-tuned.
 - **Pass:** paper tracking (period C) starts, and nothing in the real core changes until
-  Marian approves a rulebook change. Before that, one conflict must be settled: the
-  rulebook's selloff rule **buys** 10% of ETF holdings into a selloff, and a brake
-  **sells** in a downtrend. They cannot both run on the same money without a rule for
-  which wins.
+  Marian approves a rulebook change. Before that, one overlap must be settled: the
+  rulebook's selloff buy is **funded by selling** up to 10% of the ETF holdings to buy
+  a company that has fallen sharply. When the brake has already moved part of the ETFs
+  to cash, the rulebook needs to say whether a selloff buy is paid from that cash or
+  from the ETFs still held, and whether the brake's cash counts towards the ETF target.
 
 ## Overfitting check settings
 
