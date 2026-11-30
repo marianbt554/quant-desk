@@ -13,7 +13,7 @@ can be traced to a commit.
 | `holdout/` | `research-holdout` workflow | The out-of-sample run (2023-01 to 2026-10), and any pre-registered correction runs. |
 | `etf_trend/PREREGISTRATION.md` | by hand, before any run | The ETF trend study's rules, data, periods, pass bar and trials. |
 | `etf_trend/dev/` | `research-etf-dev` workflow | ETF study, development period (2001-09 to 2022-12), with its overfitting check. |
-| `etf_trend/holdout/` | `research-etf-holdout` workflow | ETF study, the single holdout run (2023-01 to 2026-09). |
+| `etf_trend/holdout/` | `research-etf-holdout` workflow | ETF study, the holdout (2023-01 to 2026-09): one original run, archived in `run1/`, and one declared correction run for an engine bug (`corrections.json`). |
 | `etf_trend/data_manifest.json` | `quantdesk etf-dev` / `etf-holdout` | Fingerprints of the monthly series used, so a vendor revision fails the run. |
 | `etf_trend/FINDINGS.md` | by hand, after both runs | The ETF study's write-up. |
 

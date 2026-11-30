@@ -79,20 +79,22 @@ long-only form of Moskowitz, Ooi and Pedersen's (2012) 12-month time-series mome
 Each runs on four equal sleeves (US, European and world equities, gold), long or cash,
 checked once a month. Data: Kenneth French's data library for the equity markets and
 T-bills, COMEX gold. Costs, a simplified German fund tax (*Abgeltungsteuer* with the 30%
-partial exemption for equity funds), and a buy-and-hold benchmark of the same sleeves.
+partial exemption for equity funds), and a benchmark of the same sleeves (equal weight,
+rebalanced monthly; a never-rebalanced buy-and-hold was added after review).
 Everything, including the pass bar and the eight robustness trials, was committed in
 [a pre-registration](research/etf_trend/PREREGISTRATION.md) before the first run.
 
 **Result: both rules passed development and failed the one-time holdout.**
 
-| Period | Buy-and-hold CAGR | Faber CAGR | Momentum CAGR | B&H Sharpe | Faber Sharpe | Momentum Sharpe | B&H max DD | Faber max DD | Momentum max DD |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Development 2001-09 to 2022-12 | 7.3% | 6.2% | 5.7% | 0.50 | 0.59 | 0.55 | 44% | 17% | 16% |
-| Holdout 2023-01 to 2026-09 | 20.0% | 13.7% | 15.6% | 1.33 | 0.95 | 1.05 | 8% | 8% | 8% |
+| Period | Benchmark CAGR | Buy-and-hold CAGR | Faber CAGR | Momentum CAGR | Benchmark Sharpe | Buy-and-hold Sharpe | Faber Sharpe | Momentum Sharpe | Benchmark max DD | Buy-and-hold max DD | Faber max DD | Momentum max DD |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Development 2001-09 to 2022-12 | 7.3% | 7.9% | 6.2% | 5.7% | 0.50 | 0.57 | 0.59 | 0.54 | 44% | 33% | 19% | 16% |
+| Holdout 2023-01 to 2026-09 | 20.0% | 20.3% | 13.7% | 15.6% | 1.33 | 1.36 | 0.95 | 1.05 | 8% | 8% | 8% | 8% |
 
 The rules reliably cut the deep drawdowns of 2008 and 2022, but earned less than
-buy-and-hold, and their edge in risk-adjusted terms was small even in development: their
-Sharpe ratio beat buy-and-hold's in only 56% to 66% of bootstrap histories. In the calm
+either benchmark, and their edge in risk-adjusted terms was small even in development:
+their Sharpe ratio beat the benchmark's in only 56% to 65% of bootstrap histories, and
+against a never-rebalanced buy-and-hold one roughly ties and the other falls short. In the calm
 bull market of 2023 to 2026 there was no crash to protect against, and they lagged.
 45 months cannot tell a dead rule from a bad stretch, but the protocol says a failed
 holdout is a stop. The overfitting check (PBO, CPCV) shows the lookback barely matters,
