@@ -82,8 +82,8 @@ def period_markdown(p: PeriodReport) -> list[str]:
     if p.bootstrap is not None:
         share, mb, ms = p.bootstrap
         lines += [
-            f"Block bootstrap of the primary and its static mix ({BOOTSTRAP_PATHS:,} histories, blocks of "
-            f"about 12 months, same blocks for both): the brake's worst drawdown was below "
+            "Block bootstrap of the primary and its static mix "
+            f"({BOOTSTRAP_PATHS:,} histories, blocks of about 12 months, same blocks for both): the brake's worst drawdown was below "
             f"the static mix's in **{share * 100:.0f}%** of histories (condition 6 needs "
             f"{BOOTSTRAP_MIN_SHARE * 100:.0f}%). Median worst drawdown: brake {_pct(mb)}, "
             f"static mix {_pct(ms)}.",
