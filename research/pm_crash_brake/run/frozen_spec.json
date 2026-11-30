@@ -1,0 +1,80 @@
+{
+  "frozen_after_dev_commit": "107d8b9",
+  "rule_code_hash": "9da7193e144f822c",
+  "spec": {
+    "bootstrap": [
+      2000,
+      12.0,
+      0
+    ],
+    "bootstrap_min_share": 0.7,
+    "costs": {
+      "fee_rate": 0.0005,
+      "slippage_bps": 5.0
+    },
+    "cvar_tail": 0.05,
+    "max_cost_gap": 0.005,
+    "periods": {
+      "A": [
+        "1927-07",
+        "2000-12",
+        "us",
+        "1926-07"
+      ],
+      "B": [
+        "2001-09",
+        "2026-09",
+        "developed",
+        "1990-07"
+      ]
+    },
+    "primary": "brake_sma10_50",
+    "rebalance_band": 0.05,
+    "study": "pm_crash_brake_v1",
+    "tax": {
+      "allowance": 0.0,
+      "equity_partial_exemption": 0.3,
+      "rate": 0.26375
+    },
+    "tie": 0.001,
+    "trials": [
+      {
+        "braked_share": 0.5,
+        "lag_months": 0,
+        "lookback_months": 10,
+        "name": "brake_sma10_50",
+        "rule": "sma"
+      },
+      {
+        "braked_share": 0.25,
+        "lag_months": 0,
+        "lookback_months": 10,
+        "name": "brake_sma10_25",
+        "rule": "sma"
+      },
+      {
+        "braked_share": 1.0,
+        "lag_months": 0,
+        "lookback_months": 10,
+        "name": "brake_sma10_100",
+        "rule": "sma"
+      },
+      {
+        "braked_share": 0.5,
+        "lag_months": 0,
+        "lookback_months": 12,
+        "name": "brake_tsmom12_50",
+        "rule": "tsmom"
+      },
+      {
+        "braked_share": 0.5,
+        "lag_months": 1,
+        "lookback_months": 10,
+        "name": "brake_sma10_50_late",
+        "rule": "sma"
+      }
+    ]
+  },
+  "spec_hash": "0780d91f34ce8bed",
+  "variant": "brake_sma10_50"
+}
