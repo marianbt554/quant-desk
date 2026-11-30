@@ -353,8 +353,14 @@ def test_data_use_ledger_counts_and_refuses_a_second_record(tmp_path: Path) -> N
 
 def test_committed_ledger_holds_the_first_rules_uses() -> None:
     path = Path(__file__).resolve().parents[1] / "research" / "data_uses.json"
-    assert data_uses.count(path, "crypto_2023_2026") == (1, 2)
-    assert data_uses.count(path, "crypto_2017_2022")[0] == 1
+    first = [u for u in data_uses.read(path) if u.study == "symbols:BTCUSDT,ETHUSDT"]
+    assert {(u.data, u.role, u.runs) for u in first} == {
+        ("crypto_2017_2022", "development", 3),
+        ("crypto_2023_2026", "holdout", 2),
+    }
+    # each study appears at most once per stretch of data
+    pairs = [(u.data, u.study) for u in data_uses.read(path)]
+    assert len(pairs) == len(set(pairs))
 
 
 # ----- the locked run, end to end, on synthetic data -----
