@@ -13,8 +13,24 @@ jobs:
     steps:
       - run: |
           set +e
-          probe() { echo "=== $1"; curl -sL -m 60 -A "quantdesk-research" -o out.txt -w "%{http_code} %{size_download} %{content_type}\n" "$2"; head -c 400 out.txt; echo; }
-          probe buba_wt5511 "https://api.statistiken.bundesbank.de/rest/download/BBK01/WT5511?format=csv&lang=en"
-          probe buba_wt5511_data "https://api.statistiken.bundesbank.de/rest/data/BBK01/WT5511?startPeriod=1998-01-01&endPeriod=1998-01-15"
-          probe yahoo_gc "https://query1.finance.yahoo.com/v8/finance/chart/GC%3DF?period1=946684800&period2=949363200&interval=1d"
-          probe snb_cube "https://data.snb.ch/api/cube/devkum/data/csv/en?fromDate=1999-01&toDate=1999-03"
+          probe() { echo "=== $1"; curl -sL -m 60 -A "quantdesk-research" -o out.txt -w "%{http_code} %{size_download} %{content_type}\n" "$2"; head -c 300 out.txt; echo; }
+          probe "buba_D.XAU.USD.EA.AC.C04" "https://api.statistiken.bundesbank.de/rest/download/BBEX3/D.XAU.USD.EA.AC.C04?format=csv&lang=en&startPeriod=1998-12&endPeriod=1999-01"
+          probe "buba_D.XAU.USD.EA.AC.C05" "https://api.statistiken.bundesbank.de/rest/download/BBEX3/D.XAU.USD.EA.AC.C05?format=csv&lang=en&startPeriod=1998-12&endPeriod=1999-01"
+          probe "buba_D.XAU.USD.EA.AC.C06" "https://api.statistiken.bundesbank.de/rest/download/BBEX3/D.XAU.USD.EA.AC.C06?format=csv&lang=en&startPeriod=1998-12&endPeriod=1999-01"
+          probe "buba_D.XAU.USD.CA.AC.C04" "https://api.statistiken.bundesbank.de/rest/download/BBEX3/D.XAU.USD.CA.AC.C04?format=csv&lang=en&startPeriod=1998-12&endPeriod=1999-01"
+          probe "buba_D.XAU.USD.CA.AC.C05" "https://api.statistiken.bundesbank.de/rest/download/BBEX3/D.XAU.USD.CA.AC.C05?format=csv&lang=en&startPeriod=1998-12&endPeriod=1999-01"
+          probe "buba_D.XAU.USD.CA.AC.C06" "https://api.statistiken.bundesbank.de/rest/download/BBEX3/D.XAU.USD.CA.AC.C06?format=csv&lang=en&startPeriod=1998-12&endPeriod=1999-01"
+          probe "buba_D.XAU.USD.BB.AC.C04" "https://api.statistiken.bundesbank.de/rest/download/BBEX3/D.XAU.USD.BB.AC.C04?format=csv&lang=en&startPeriod=1998-12&endPeriod=1999-01"
+          probe "buba_D.XAU.USD.BB.AC.C05" "https://api.statistiken.bundesbank.de/rest/download/BBEX3/D.XAU.USD.BB.AC.C05?format=csv&lang=en&startPeriod=1998-12&endPeriod=1999-01"
+          probe "buba_D.XAU.USD.BB.AC.C06" "https://api.statistiken.bundesbank.de/rest/download/BBEX3/D.XAU.USD.BB.AC.C06?format=csv&lang=en&startPeriod=1998-12&endPeriod=1999-01"
+          probe "buba_M.XAU.USD.EA.AC.C04" "https://api.statistiken.bundesbank.de/rest/download/BBEX3/M.XAU.USD.EA.AC.C04?format=csv&lang=en&startPeriod=1998-12&endPeriod=1999-01"
+          probe "buba_M.XAU.USD.EA.AC.C05" "https://api.statistiken.bundesbank.de/rest/download/BBEX3/M.XAU.USD.EA.AC.C05?format=csv&lang=en&startPeriod=1998-12&endPeriod=1999-01"
+          probe "buba_M.XAU.USD.EA.AC.C06" "https://api.statistiken.bundesbank.de/rest/download/BBEX3/M.XAU.USD.EA.AC.C06?format=csv&lang=en&startPeriod=1998-12&endPeriod=1999-01"
+          probe "buba_M.XAU.USD.CA.AC.C04" "https://api.statistiken.bundesbank.de/rest/download/BBEX3/M.XAU.USD.CA.AC.C04?format=csv&lang=en&startPeriod=1998-12&endPeriod=1999-01"
+          probe "buba_M.XAU.USD.CA.AC.C05" "https://api.statistiken.bundesbank.de/rest/download/BBEX3/M.XAU.USD.CA.AC.C05?format=csv&lang=en&startPeriod=1998-12&endPeriod=1999-01"
+          probe "buba_M.XAU.USD.CA.AC.C06" "https://api.statistiken.bundesbank.de/rest/download/BBEX3/M.XAU.USD.CA.AC.C06?format=csv&lang=en&startPeriod=1998-12&endPeriod=1999-01"
+          probe "buba_M.XAU.USD.BB.AC.C04" "https://api.statistiken.bundesbank.de/rest/download/BBEX3/M.XAU.USD.BB.AC.C04?format=csv&lang=en&startPeriod=1998-12&endPeriod=1999-01"
+          probe "buba_M.XAU.USD.BB.AC.C05" "https://api.statistiken.bundesbank.de/rest/download/BBEX3/M.XAU.USD.BB.AC.C05?format=csv&lang=en&startPeriod=1998-12&endPeriod=1999-01"
+          probe "buba_M.XAU.USD.BB.AC.C06" "https://api.statistiken.bundesbank.de/rest/download/BBEX3/M.XAU.USD.BB.AC.C06?format=csv&lang=en&startPeriod=1998-12&endPeriod=1999-01"
+          probe buba_rmi "https://www.bundesbank.de/statistic-rmi/StatisticDownload?tsId=BBEX3.D.XAU.USD.EA.AC.C04&its_csvFormat=en&its_fileFormat=csv&mode=its&its_from=1998&its_to=1999"
+          probe yahoo_gc_2000 "https://query1.finance.yahoo.com/v8/finance/chart/GC%3DF?period1=946684800&period2=978307200&interval=1mo"
