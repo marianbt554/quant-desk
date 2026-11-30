@@ -57,5 +57,7 @@ jobs:
             echo "results unchanged"
           else
             git commit -m "Development study results for ${GITHUB_SHA::7}"
-            git push
+            # a push to the branch while this ran must not lose the results
+            git pull --rebase origin "${GITHUB_REF_NAME}"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
           fi
