@@ -157,3 +157,19 @@ the extension into the locked environment, then runs the whole Python suite twic
 once on the Rust path, where the equivalence tests are not allowed to skip, and once
 forced onto the reference path. The research workflows install without the extension,
 so every published study result is still produced by the Python reference.
+
+## 6. CPCV and PBO stay in Python
+
+The bootstrap was ported partly in anticipation of the overfitting check. Measured once it
+existed, on the seven development trials (1,738 days), NumPy only:
+
+| Step | Time |
+| --- | --- |
+| PBO with 16 blocks (12,870 halvings) | about 17 ms |
+| PBO with 20 blocks (184,756 halvings) | about 270 ms |
+| CPCV, 10 groups, 2 tested (45 splits, 9 paths) | about 7 ms |
+| PBO bootstrap band, 200 resampled histories | about 3 s |
+
+Both work on per-block sums, so the cost is a few matrix products rather than a loop
+over days. A Rust port would save milliseconds and add a second implementation to keep
+identical, so there is none.

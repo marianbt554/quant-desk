@@ -203,7 +203,77 @@ no volatility targeting; a single 200-day average; a single 50-day average; and
 time-series momentum over four lookbacks. Only the primary goes to the holdout. The others
 show whether the result depends on one particular choice, and they all count as trials.
 
-## 9. What is not here yet
+## 9. The overfitting check: CPCV and PBO
+
+The deflated Sharpe ratio asks whether *one* rule beats what luck and the number of
+trials would produce. Two questions are left over, and `lab/pbo.py`, `lab/cpcv.py` and
+`lab/overfitting.py` answer them (`quantdesk overfit`).
+
+**PBO, the probability of backtest overfitting** (Bailey, Borwein, López de Prado and Zhu
+2017). If we had picked the variant with the best Sharpe, how often would it have been in
+the bottom half of the same variants on data it was not picked on? The daily returns of
+every trial are cut into 16 blocks; each of the C(16, 8) = 12,870 halvings is used as
+in-sample once, the in-sample best is ranked out of sample, and PBO is the share of
+halvings where it ranks at or below the median. Every block is in-sample in exactly half
+of the halvings, so no split date has to be chosen.
+
+**CPCV, combinatorial purged cross-validation** (López de Prado 2018, chapters 7 and 12).
+The same selection, scored as a return stream: 10 contiguous groups, every pair of
+groups as the test set (45 splits), stitched into 9 complete out-of-sample histories.
+Training days within the label horizon of a test day are purged, and 20 days after each
+test block are embargoed, because daily returns of a trend position are serially
+dependent (volatility clusters, positions last weeks). The label horizon is 0 for these
+rules: a day's return depends only on that day's prices and a position decided the
+evening before.
+
+**Choices and why.**
+
+- *The trial log decides what goes in.* `trial_returns` refuses a returns table that
+  misses any distinct trial logged for the period or adds one never logged, and checks
+  each column's Sharpe and length against its log record. Dropping the bad variants
+  before computing PBO would hide exactly what PBO measures.
+- *Settings registered before any real result* (`overfitting.REGISTERED`), in a commit
+  before the first run. A test pins them, so changing them shows up in review.
+- *Development data only.* `quantdesk overfit` reads the committed development outputs and
+  refuses data past 2022-12-31. The holdout has one frozen rule and nothing to choose.
+- *Vectorised, not ported to Rust.* Per-block sums are computed once; every halving's
+  Sharpe ratios come from one matrix product. All 12,870 halvings take about 20 ms, so
+  there is nothing to speed up (see [performance.md](performance.md)). A literal,
+  slow implementation in the tests must agree to 1e-12.
+
+**How to read it.** PBO compares the variants with each other. With no skill, PBO is
+0.5 for an even number of variants and (N + 1) / 2N for an odd number (4/7 for seven),
+because the middle rank has a logit of exactly 0 and is counted as at or below the median
+(as in the R `pbo` package); the share strictly below the median is reported too.
+Near-copies that share the same edge give that baseline on average, but one history
+scatters widely around it, so the report adds a block-bootstrap band.
+
+Both PBO and CPCV split one fixed history into complementary parts. When the variants'
+full-period results are close, whatever leads in training must trail in testing, so a
+PBO above the baseline and CPCV paths below every variant can both appear without any
+real cost to choosing. The report therefore also runs CPCV keeping the *worst* training
+Sharpe: if that control scores above every variant, the pick-best shortfall is mostly
+this mirror image, and the reading is "the variants cannot be told apart", not "choosing
+loses money". The slope of out-of-sample on in-sample Sharpe is close to -1 for the same
+reason. Neither test says whether the shared idea works; the deflated Sharpe does.
+Bailey et al. designed PBO for large sets of candidates; with a handful it is a coarse,
+noisy estimate.
+
+*Trials are grouped by study as well as period*, because a later study (ETF trend rules)
+will also have a development period. A spec can name its study; specs without one, all
+crypto trials so far, are grouped by their symbols, so their spec hashes are unchanged.
+
+*The embargo is one-sided*, as in López de Prado: with a purge of 0, the days just before
+a test block stay in training. Volatility clustering works in both directions, but for a
+choice between fixed rules the effect is small.
+
+**Rejected**: walk-forward analysis as the main check (one path, and the result depends on
+the window chosen), plain k-fold cross-validation (no purge or embargo, so serially
+dependent days leak across folds), and White's reality check or Hansen's SPA test (they
+test whether the best variant beats a benchmark, which the deflated Sharpe already covers
+for this lab's question).
+
+## 10. What is not here yet
 
 Fractional Kelly and CVaR are implemented and tested as tools, but they are not switched
 on in the rule: Kelly with no proven edge says "bet nothing", and position-level CVaR

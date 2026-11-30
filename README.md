@@ -23,6 +23,7 @@ handled explicitly, and most are enforced by a test.
 | **Ignoring costs** | 0.40% taker fee plus 10 bp slippage per side by default, with a sensitivity table at half and double. | `backtest/costs.py` |
 | **Ignoring tax** | FIFO tax lots and a simplified model of § 23 EStG: gains on coins held over a year are tax-free; short-term gains are taxed in full once the year's net gain reaches the exemption limit, tested before carried-forward losses are deducted (BFH IX R 27/04); losses carry forward; tax is paid every 31 December, plus an after-tax liquidation value. | `backtest/tax.py` |
 | **Overfitting by trying many variants** | Every variant run is appended to a committed trial log. The deflated Sharpe ratio (Bailey and López de Prado 2014) discounts results by the number and spread of variants tried, and for fat tails. | `lab/trial_log.py`, `lab/stats.py` |
+| **Picking the best-looking variant** | PBO by combinatorially symmetric cross-validation (Bailey, Borwein, López de Prado and Zhu 2017) gives the chance that the in-sample best lands in the bottom half out of sample. Combinatorial purged cross-validation (López de Prado 2018), with purging and a 20-day embargo, scores the same choice on 9 complete out-of-sample paths. Every logged trial must be included, checked against the trial log. | `lab/pbo.py`, `lab/cpcv.py`, `lab/overfitting.py` |
 | **Peeking at the test set** | Rules are developed on 2017-08 to 2022-12 only; data after that is cut off before anything runs. The rule is then frozen in git and run once on 2023-01 to 2026-10. The code refuses a second holdout run or a rule that differs from the frozen spec. | `lab/splits.py` |
 | **Survivorship bias** | The universe is chosen by a rule that could have been applied at the time (the two largest coins in August 2017). A point-in-time universe with delisted coins (LUNA, FTT) is in place for later multi-coin tests. | `data/universe.py` |
 | **Luck in a single history** | A stationary block bootstrap (weekly blocks) resamples the strategy and its benchmark together, giving ranges instead of one number. | `lab/bootstrap.py` |
@@ -76,6 +77,7 @@ uv sync --extra dev          # exact versions from uv.lock
 uv run pytest                # 80+ tests, no network needed
 uv run quantdesk fetch       # download and verify hourly BTC/ETH bars (2017-08 to 2022-12)
 uv run quantdesk dev         # run the development study, writes research/dev/
+uv run quantdesk overfit     # PBO and CPCV over every development trial
 ```
 
 Optional Rust kernels for the hourly engine loop and the block bootstrap (about 6x
@@ -100,7 +102,7 @@ src/quantdesk/
   strategy/   the rule interface and the trend-following rule, plus buy-and-hold
   backtest/   hourly event-driven engine, cost model, tax lots and tax model
   lab/        metrics, deflated Sharpe, block bootstrap, crash replays, trial log,
-              dev/holdout split and lock, report writer
+              dev/holdout split and lock, CPCV and PBO, report writer
 native/       optional Rust kernels (PyO3 + maturin): core/ is pure Rust with its own
               unit tests, src/lib.rs only binds it to Python
 benchmarks/   Rust vs Python benchmark on synthetic development-period data
