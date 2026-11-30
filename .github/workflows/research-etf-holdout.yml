@@ -1,0 +1,44 @@
+# The ETF trend study's single out-of-sample run on 2023-01 to 2026-09. It runs when the
+# frozen spec is committed. After that the only allowed re-run is a correction requested
+# in research/etf_trend/holdout/corrections.json before it runs; the code refuses
+# anything else, and result.json counts every run.
+name: research-etf-holdout
+
+on:
+  push:
+    branches-ignore: [main]
+    paths:
+      - "research/etf_trend/holdout/frozen_spec.json"
+      - "research/etf_trend/holdout/corrections.json"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: research-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  etf-holdout:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: "3.12"
+      - run: uv sync --frozen
+      - name: Run the holdout (refuses unless the lock allows it)
+        run: uv run quantdesk etf-holdout | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Commit results
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add research/etf_trend research/trial_log.jsonl
+          git commit -m "ETF trend holdout result for ${GITHUB_SHA::7}"
+          git pull --rebase origin "${GITHUB_REF_NAME}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"

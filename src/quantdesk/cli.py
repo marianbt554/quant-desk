@@ -188,6 +188,154 @@ def cmd_signal(args: argparse.Namespace) -> int:
     return 0
 
 
+# ----- ETF trend study (monthly, research/etf_trend/) -----
+
+ETF_DIR = ROOT / "research" / "etf_trend"
+ETF_MANIFEST = ETF_DIR / "data_manifest.json"
+
+
+def _etf_data(end: pd.Timestamp, period: str, accept_revision: bool) -> Any:
+    from quantdesk.data import monthly
+
+    data = monthly.load(end).truncated(end)  # nothing after the period end
+    monthly.verify(data, ETF_MANIFEST, period, accept_revision=accept_revision)
+    return data
+
+
+def cmd_etf_dev(args: argparse.Namespace) -> int:
+    from quantdesk.lab import etf_report, etf_study
+
+    data = _etf_data(etf_study.DEV.end, "dev", args.accept_revision)
+    rep = etf_study.run_study(
+        data,
+        etf_study.DEV,
+        etf_study.VARIANTS,
+        tuple(p.name for p in etf_study.PRIMARIES),
+        TrialLog(TRIAL_LOG),
+        _git_commit(),
+        crashes=etf_study.CRASHES,
+    )
+    etf_report.write(rep, ETF_DIR / "dev")
+    print(etf_report.to_markdown(rep))
+    return 0
+
+
+def cmd_etf_overfit(args: argparse.Namespace) -> int:
+    """PBO and CPCV over every development trial of the ETF study, from its outputs."""
+    from quantdesk.lab import etf_study, overfitting
+
+    study = ETF_DIR / "dev"
+    meta = json.loads((study / "metrics.json").read_text())
+    if meta["period"] != etf_study.DEV.name:
+        print("the overfitting check runs on development results only", file=sys.stderr)
+        return 2
+    eq = pd.read_csv(study / "equity.csv", index_col=0, parse_dates=True)
+    if eq.index[-1] > etf_study.DEV.end.tz_localize(None):
+        print("equity runs past the development end; refusing", file=sys.stderr)
+        return 2
+    tbill = eq.pop("tbill_return").iloc[1:]
+    excess = eq.pct_change().iloc[1:].sub(tbill, axis=0)
+    trials = trial_returns(
+        TrialLog(TRIAL_LOG),
+        excess.drop(columns=["buy_and_hold", "cash"]),
+        etf_study.DEV.name,
+        study=etf_study.STUDY,
+        rtol=1e-7,
+        periods_per_year=etf_study.MONTHS_PER_YEAR,
+    )
+    rep = run_overfit_check(
+        trials,
+        etf_study.DEV.name,
+        excess[["buy_and_hold"]],
+        primary=None,
+        config=etf_study.OVERFIT,
+        periods_per_year=etf_study.MONTHS_PER_YEAR,
+        uncertainty=etf_study.OVERFIT_UNCERTAINTY,
+        obs_unit="months",
+    )
+    overfitting.write(rep, study)
+    print(overfitting.to_markdown(rep))
+    return 0
+
+
+def _etf_frozen_spec() -> dict[str, Any]:
+    from dataclasses import asdict
+
+    from quantdesk.backtest.monthly import ETF_COSTS, GermanFundTax
+    from quantdesk.lab import etf_study
+
+    return {
+        "study": etf_study.STUDY,
+        "rules": [{"name": p.name, **p.spec()} for p in etf_study.PRIMARIES],
+        "assets": list(etf_study.ASSETS),
+        "costs": asdict(ETF_COSTS),
+        "tax": asdict(GermanFundTax()),
+        "holdout": [f"{etf_study.HOLDOUT.start:%Y-%m}", f"{etf_study.HOLDOUT.end:%Y-%m}"],
+    }
+
+
+def cmd_etf_freeze(args: argparse.Namespace) -> int:
+    from quantdesk.lab import etf_study
+
+    lock = HoldoutLock(ETF_DIR / "holdout")
+    spec = _etf_frozen_spec()
+    lock.freeze("sma_10m+tsmom_12m", spec, _git_commit(), rule_code=etf_study.code_hash())
+    print(f"froze both primary rules ({spec_hash(spec)}, code {etf_study.code_hash()})")
+    return 0
+
+
+def cmd_etf_holdout(args: argparse.Namespace) -> int:
+    from quantdesk.lab import etf_report, etf_study
+
+    lock = HoldoutLock(ETF_DIR / "holdout")
+    correction = lock.check_can_run()
+    _, frozen = lock.load_frozen()
+    if spec_hash(_etf_frozen_spec()) != spec_hash(frozen):
+        print("the primary rules in code differ from the frozen spec; refusing", file=sys.stderr)
+        return 2
+    try:
+        lock.check_rule_code(current=etf_study.code_hash())
+    except HoldoutLockError as e:
+        print(f"{e}; refusing", file=sys.stderr)
+        return 2
+    out = ETF_DIR / "holdout"
+    if correction is not None:
+        archive = out / f"run{len(lock.runs())}"
+        archive.mkdir(parents=True, exist_ok=False)
+        for name in ("report.md", "metrics.json", "equity.csv"):
+            if (out / name).exists():
+                (out / name).rename(archive / name)
+        print(f"correction run {correction['id']}: {correction['reason']}")
+    data = _etf_data(etf_study.HOLDOUT.end, "holdout", args.accept_revision)
+    # Was the development part of the history revised since the development run?
+    dev_now = data.truncated(etf_study.DEV.end).hashes()
+    dev_then = json.loads(ETF_MANIFEST.read_text()).get("dev", {})
+    revised = sorted(k for k in dev_now if dev_then.get(k) != dev_now[k])
+    rep = etf_study.run_study(
+        data,
+        etf_study.HOLDOUT,
+        etf_study.PRIMARIES,
+        tuple(p.name for p in etf_study.PRIMARIES),
+        TrialLog(TRIAL_LOG),
+        _git_commit(),
+    )
+    etf_report.write(rep, out)
+    print(etf_report.to_markdown(rep))
+    if revised:
+        print(
+            f"note: the development-period history of {', '.join(revised)} was revised "
+            "by its source since the development run"
+        )
+    lock.record(
+        {
+            "commit": _git_commit(),
+            "metrics_file": "metrics.json",
+            "dev_history_revised": revised,
+        }
+    )
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="quantdesk", description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -202,6 +350,23 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser(
         "overfit", help="PBO and CPCV over every development trial (needs `dev` first)"
     ).set_defaults(func=cmd_overfit)
+    for name, func, helptext in (
+        ("etf-dev", cmd_etf_dev, "run the ETF trend study's development period"),
+        ("etf-holdout", cmd_etf_holdout, "run the ETF trend study's single holdout test"),
+    ):
+        e = sub.add_parser(name, help=helptext)
+        e.add_argument(
+            "--accept-revision",
+            action="store_true",
+            help="use data whose history the source revised since the hashes were recorded",
+        )
+        e.set_defaults(func=func)
+    sub.add_parser(
+        "etf-overfit", help="PBO and CPCV over the ETF study's development trials"
+    ).set_defaults(func=cmd_etf_overfit)
+    sub.add_parser(
+        "etf-freeze", help="freeze the ETF study's two primary rules for the holdout"
+    ).set_defaults(func=cmd_etf_freeze)
     sg = sub.add_parser("signal", help="latest targets of the primary rule")
     sg.add_argument("--end", required=True, help="last complete month, YYYY-MM")
     sg.set_defaults(func=cmd_signal)

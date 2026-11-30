@@ -1,0 +1,54 @@
+# Runs the ETF trend study's development period (2001-09 to 2022-12) on the real data
+# and commits the report back to the branch, so every published number comes from code
+# at a known commit. Deterministic: unchanged code on unchanged data changes nothing and
+# makes no commit. The holdout is NOT touched here (see research-etf-holdout.yml).
+name: research-etf-dev
+
+on:
+  push:
+    branches-ignore: [main]
+    paths:
+      - "src/**"
+      - "research/etf_trend/data_manifest.json"
+      - ".github/workflows/research-etf.yml"
+      - "uv.lock"
+  workflow_dispatch:
+
+permissions:
+  contents: write # to commit the study's outputs back to this branch
+
+concurrency:
+  # shared with research-dev: both append to research/trial_log.jsonl
+  group: research-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  etf-dev-study:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash # with pipefail, so a crashed study fails the job
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: "3.12"
+      - run: uv sync --frozen
+      - name: Run the development study (downloads, cuts at 2022-12, checks the hashes)
+        run: uv run quantdesk etf-dev | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Overfitting check over every development trial
+        run: uv run quantdesk etf-overfit | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Commit results
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add research/etf_trend research/trial_log.jsonl
+          if git diff --cached --quiet; then
+            echo "results unchanged"
+          else
+            git commit -m "ETF trend development results for ${GITHUB_SHA::7}"
+            git pull --rebase origin "${GITHUB_REF_NAME}"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
