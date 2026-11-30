@@ -1,0 +1,716 @@
+{
+  "A": {
+    "bootstrap": {
+      "brake_median_dd": 0.48654562830559667,
+      "share_below_static": 0.889,
+      "static_median_dd": 0.591177999093553
+    },
+    "buy_and_hold": {
+      "after_tax_cagr": 0.10277681050560972,
+      "ann_vol": 0.1931499143263577,
+      "avg_equity": 1.0,
+      "cagr": 0.10587144020046613,
+      "cvar_12m": -0.363769255354827,
+      "kurtosis": 10.952410585724635,
+      "max_drawdown": 0.8365224657023863,
+      "n_months": 882,
+      "sharpe": 0.4235761046955257,
+      "skew": 0.27071109735137794,
+      "tax_paid": 0.0,
+      "trades_per_year": 0.013605442176870748,
+      "under_water_months": 185
+    },
+    "cash_after_tax_cagr": 0.028249868336402306,
+    "crashes": [
+      {
+        "brake": -0.6309936924074769,
+        "buy_and_hold": -0.8365224657023863,
+        "end": "1932-06",
+        "name": "1929 to 1932",
+        "start": "1929-08",
+        "static": -0.7807825593511558
+      },
+      {
+        "brake": -0.38265059399424894,
+        "buy_and_hold": -0.49457332353713734,
+        "end": "1938-03",
+        "name": "1937 to 1938",
+        "start": "1937-02",
+        "static": -0.44092769707886026
+      },
+      {
+        "brake": -0.31810691529891877,
+        "buy_and_hold": -0.4650754998419562,
+        "end": "1974-09",
+        "name": "1973 to 1974",
+        "start": "1972-12",
+        "static": -0.4053003683028553
+      },
+      {
+        "brake": -0.2695120585735087,
+        "buy_and_hold": -0.2985273547470001,
+        "end": "1987-11",
+        "name": "1987 crash",
+        "start": "1987-08",
+        "static": -0.2598484644609962
+      }
+    ],
+    "data_hashes": {
+      "cash": "9143bb7cb8dc9792",
+      "equity": "61569a830b7cdee0"
+    },
+    "end": "2000-12",
+    "period": "A",
+    "sensitivity": {
+      "brake_after_tax_cagr": 0.08472875531353696,
+      "brake_max_drawdown": 0.6396658123031058,
+      "case": "costs x5 (0.25% + 25 bp per side)",
+      "static_after_tax_cagr": 0.09510844810175656,
+      "static_max_drawdown": 0.7810163226901223
+    },
+    "sources": {
+      "cash": "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/F-F_Research_Data_Factors_CSV.zip (RF)",
+      "equity": "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/F-F_Research_Data_Factors_CSV.zip (Mkt-RF + RF)"
+    },
+    "start": "1927-07",
+    "trials": [
+      {
+        "brake": {
+          "after_tax_cagr": 0.08761249150395689,
+          "ann_vol": 0.15260675421722802,
+          "avg_equity": 0.8642279603527113,
+          "cagr": 0.08763458425617343,
+          "cvar_12m": -0.23910930701214606,
+          "kurtosis": 6.638305639001546,
+          "max_drawdown": 0.6371141658045166,
+          "n_months": 882,
+          "sharpe": 0.38175411965350164,
+          "skew": -0.42721390717675284,
+          "tax_paid": 1168623.4617393094,
+          "trades_per_year": 1.6598639455782314,
+          "under_water_months": 93
+        },
+        "deflated_sharpe": 0.9988777748614276,
+        "name": "brake_sma10_50",
+        "probabilistic_sharpe": 0.9992399159452057,
+        "spec": {
+          "braked_share": 0.5,
+          "costs": {
+            "fee_rate": 0.0005,
+            "slippage_bps": 5.0
+          },
+          "lag_months": 0,
+          "lookback_months": 10,
+          "period": "A",
+          "rebalance_band": 0.05,
+          "rule": "sma",
+          "rule_code_hash": "9da7193e144f822c",
+          "study": "pm_crash_brake_v1",
+          "tax": {
+            "allowance": 0.0,
+            "equity_partial_exemption": 0.3,
+            "rate": 0.26375
+          }
+        },
+        "static": {
+          "after_tax_cagr": 0.09525579011261986,
+          "ann_vol": 0.16866523913638462,
+          "avg_equity": 0.8830845215074706,
+          "cagr": 0.09783605038323984,
+          "cvar_12m": -0.3156106219194505,
+          "kurtosis": 10.56475042771049,
+          "max_drawdown": 0.7807825593511558,
+          "n_months": 882,
+          "sharpe": 0.4152349948857584,
+          "skew": 0.26900462332973224,
+          "tax_paid": 362685.3592489759,
+          "trades_per_year": 0.29931972789115646,
+          "under_water_months": 177
+        },
+        "static_share": 0.8642279603527113
+      },
+      {
+        "brake": {
+          "after_tax_cagr": 0.09081930137665384,
+          "ann_vol": 0.1709285517943143,
+          "avg_equity": 0.9342586276428921,
+          "cagr": 0.09091846630766831,
+          "cvar_12m": -0.2981144894889538,
+          "kurtosis": 7.903989901214035,
+          "max_drawdown": 0.7503770100517291,
+          "n_months": 882,
+          "sharpe": 0.375532936856399,
+          "skew": -0.09200160838158976,
+          "tax_paid": 1326156.6528925782,
+          "trades_per_year": 1.619047619047619,
+          "under_water_months": 183
+        },
+        "deflated_sharpe": 0.9988680496532605,
+        "name": "brake_sma10_25",
+        "probabilistic_sharpe": 0.9992380574653962,
+        "spec": {
+          "braked_share": 0.25,
+          "costs": {
+            "fee_rate": 0.0005,
+            "slippage_bps": 5.0
+          },
+          "lag_months": 0,
+          "lookback_months": 10,
+          "period": "A",
+          "rebalance_band": 0.05,
+          "rule": "sma",
+          "rule_code_hash": "9da7193e144f822c",
+          "study": "pm_crash_brake_v1",
+          "tax": {
+            "allowance": 0.0,
+            "equity_partial_exemption": 0.3,
+            "rate": 0.26375
+          }
+        },
+        "static": {
+          "after_tax_cagr": 0.10025854083595909,
+          "ann_vol": 0.18374138514615707,
+          "avg_equity": 0.9635653598629256,
+          "cagr": 0.10320483999680818,
+          "cvar_12m": -0.3465410724160837,
+          "kurtosis": 10.047390585159498,
+          "max_drawdown": 0.8130298221149996,
+          "n_months": 882,
+          "sharpe": 0.42257387975605604,
+          "skew": 0.1737825112973754,
+          "tax_paid": 146378.68903191158,
+          "trades_per_year": 0.08163265306122448,
+          "under_water_months": 184
+        },
+        "static_share": 0.9342586276428921
+      },
+      {
+        "brake": {
+          "after_tax_cagr": 0.08164613262799869,
+          "ann_vol": 0.13627030588059474,
+          "avg_equity": 0.7281876041980975,
+          "cagr": 0.08166084532413054,
+          "cvar_12m": -0.21668472347260262,
+          "kurtosis": 8.1778943736993,
+          "max_drawdown": 0.47808865294309055,
+          "n_months": 882,
+          "sharpe": 0.3700758382582731,
+          "skew": -0.7089593039645969,
+          "tax_paid": 758817.8451949448,
+          "trades_per_year": 1.564625850340136,
+          "under_water_months": 96
+        },
+        "deflated_sharpe": 0.998223202879573,
+        "name": "brake_sma10_100",
+        "probabilistic_sharpe": 0.9987714761096662,
+        "spec": {
+          "braked_share": 1.0,
+          "costs": {
+            "fee_rate": 0.0005,
+            "slippage_bps": 5.0
+          },
+          "lag_months": 0,
+          "lookback_months": 10,
+          "period": "A",
+          "rebalance_band": 0.05,
+          "rule": "sma",
+          "rule_code_hash": "9da7193e144f822c",
+          "study": "pm_crash_brake_v1",
+          "tax": {
+            "allowance": 0.0,
+            "equity_partial_exemption": 0.3,
+            "rate": 0.26375
+          }
+        },
+        "static": {
+          "after_tax_cagr": 0.08475604328035491,
+          "ann_vol": 0.14145357646002227,
+          "avg_equity": 0.7428311161505606,
+          "cagr": 0.08678471149764766,
+          "cvar_12m": -0.2677012680706869,
+          "kurtosis": 10.743247626670655,
+          "max_drawdown": 0.7147346549167906,
+          "n_months": 882,
+          "sharpe": 0.3934407892620285,
+          "skew": 0.2899621795719844,
+          "tax_paid": 373495.234380332,
+          "trades_per_year": 0.6122448979591837,
+          "under_water_months": 165
+        },
+        "static_share": 0.7281876041980975
+      },
+      {
+        "brake": {
+          "after_tax_cagr": 0.08958162068642506,
+          "ann_vol": 0.1509584909539864,
+          "avg_equity": 0.8481987946862599,
+          "cagr": 0.08991946497303038,
+          "cvar_12m": -0.24797699684069405,
+          "kurtosis": 6.817005699945543,
+          "max_drawdown": 0.6538458315457965,
+          "n_months": 882,
+          "sharpe": 0.3979418761816752,
+          "skew": -0.3877236845649909,
+          "tax_paid": 1145407.792681045,
+          "trades_per_year": 1.1972789115646258,
+          "under_water_months": 94
+        },
+        "deflated_sharpe": 0.9992910360520646,
+        "name": "brake_tsmom12_50",
+        "probabilistic_sharpe": 0.9995267863431481,
+        "spec": {
+          "braked_share": 0.5,
+          "costs": {
+            "fee_rate": 0.0005,
+            "slippage_bps": 5.0
+          },
+          "lag_months": 0,
+          "lookback_months": 12,
+          "period": "A",
+          "rebalance_band": 0.05,
+          "rule": "tsmom",
+          "rule_code_hash": "9da7193e144f822c",
+          "study": "pm_crash_brake_v1",
+          "tax": {
+            "allowance": 0.0,
+            "equity_partial_exemption": 0.3,
+            "rate": 0.26375
+          }
+        },
+        "static": {
+          "after_tax_cagr": 0.09382177382069345,
+          "ann_vol": 0.16497358852958532,
+          "avg_equity": 0.8637877151956318,
+          "cagr": 0.09641721232819411,
+          "cvar_12m": -0.3096409012555574,
+          "kurtosis": 10.624494749762121,
+          "max_drawdown": 0.7734918312707102,
+          "n_months": 882,
+          "sharpe": 0.4128985286396611,
+          "skew": 0.2776118873390853,
+          "tax_paid": 324221.7516508042,
+          "trades_per_year": 0.3129251700680272,
+          "under_water_months": 177
+        },
+        "static_share": 0.8481987946862599
+      },
+      {
+        "brake": {
+          "after_tax_cagr": 0.08601776841204156,
+          "ann_vol": 0.15412972494848934,
+          "avg_equity": 0.8668143376922421,
+          "cagr": 0.08604015029402001,
+          "cvar_12m": -0.25567727369173826,
+          "kurtosis": 6.286786866120118,
+          "max_drawdown": 0.6543174777980365,
+          "n_months": 882,
+          "sharpe": 0.3700017766017639,
+          "skew": -0.47436267249472497,
+          "tax_paid": 1040189.5114820134,
+          "trades_per_year": 1.7687074829931972,
+          "under_water_months": 178
+        },
+        "deflated_sharpe": 0.998442022124129,
+        "name": "brake_sma10_50_late",
+        "probabilistic_sharpe": 0.9989331479612205,
+        "spec": {
+          "braked_share": 0.5,
+          "costs": {
+            "fee_rate": 0.0005,
+            "slippage_bps": 5.0
+          },
+          "lag_months": 1,
+          "lookback_months": 10,
+          "period": "A",
+          "rebalance_band": 0.05,
+          "rule": "sma",
+          "rule_code_hash": "9da7193e144f822c",
+          "study": "pm_crash_brake_v1",
+          "tax": {
+            "allowance": 0.0,
+            "equity_partial_exemption": 0.3,
+            "rate": 0.26375
+          }
+        },
+        "static": {
+          "after_tax_cagr": 0.09542722857814545,
+          "ann_vol": 0.16927122412480586,
+          "avg_equity": 0.8874409490324547,
+          "cagr": 0.09812318372348217,
+          "cvar_12m": -0.31579744536319226,
+          "kurtosis": 10.577921669795707,
+          "max_drawdown": 0.7819679735983832,
+          "n_months": 882,
+          "sharpe": 0.41594338592760405,
+          "skew": 0.25625963614043745,
+          "tax_paid": 289206.2051956747,
+          "trades_per_year": 0.2857142857142857,
+          "under_water_months": 177
+        },
+        "static_share": 0.8668143376922421
+      }
+    ]
+  },
+  "B": {
+    "bootstrap": null,
+    "buy_and_hold": {
+      "after_tax_cagr": 0.08242333248260181,
+      "ann_vol": 0.15340419757150758,
+      "avg_equity": 1.0,
+      "cagr": 0.09023878376450067,
+      "cvar_12m": -0.3234642148878406,
+      "kurtosis": 4.705388905883047,
+      "max_drawdown": 0.5362170658912904,
+      "n_months": 301,
+      "sharpe": 0.5328934992032242,
+      "skew": -0.6671590391417288,
+      "tax_paid": 0.0,
+      "trades_per_year": 0.0398671096345515,
+      "under_water_months": 66
+    },
+    "cash_after_tax_cagr": 0.012539486210037198,
+    "crashes": [
+      {
+        "brake": -0.13586651523174564,
+        "buy_and_hold": -0.21804134606313097,
+        "end": "2003-03",
+        "name": "2001 to 2003",
+        "start": "2001-08",
+        "static": -0.18794661129453172
+      },
+      {
+        "brake": -0.44613564090430446,
+        "buy_and_hold": -0.5362170658912904,
+        "end": "2009-02",
+        "name": "Financial crisis",
+        "start": "2007-10",
+        "static": -0.4819146274536915
+      },
+      {
+        "brake": -0.1483640600329711,
+        "buy_and_hold": -0.20920670000000008,
+        "end": "2020-03",
+        "name": "COVID crash",
+        "start": "2020-01",
+        "static": -0.18428137631407804
+      },
+      {
+        "brake": -0.1532629020158548,
+        "buy_and_hold": -0.25461410471160095,
+        "end": "2022-09",
+        "name": "2022 rate shock",
+        "start": "2021-12",
+        "static": -0.23216580526646158
+      }
+    ],
+    "data_hashes": {
+      "cash": "b89d836c2d9f627d",
+      "equity": "f68620a18632ec73"
+    },
+    "end": "2026-09",
+    "period": "B",
+    "sensitivity": {
+      "brake_after_tax_cagr": 0.06897840005297362,
+      "brake_max_drawdown": 0.4488369844381276,
+      "case": "costs x5 (0.25% + 25 bp per side)",
+      "static_after_tax_cagr": 0.0752708302468521,
+      "static_max_drawdown": 0.4827844097595706
+    },
+    "sources": {
+      "cash": "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/F-F_Research_Data_Factors_CSV.zip (RF)",
+      "equity": "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/Developed_3_Factors_CSV.zip (Mkt-RF + RF)"
+    },
+    "start": "2001-09",
+    "trials": [
+      {
+        "brake": {
+          "after_tax_cagr": 0.07157929366283522,
+          "ann_vol": 0.11907803244006857,
+          "avg_equity": 0.8738279818157825,
+          "cagr": 0.07397243406621334,
+          "cvar_12m": -0.25157266376776705,
+          "kurtosis": 3.7557115637742537,
+          "max_drawdown": 0.44613564090430446,
+          "n_months": 301,
+          "sharpe": 0.5191742720308746,
+          "skew": -0.5085537233714587,
+          "tax_paid": 7486.230205833703,
+          "trades_per_year": 1.5548172757475083,
+          "under_water_months": 71
+        },
+        "deflated_sharpe": 0.9919550415601642,
+        "name": "brake_sma10_50",
+        "probabilistic_sharpe": 0.9935126911868785,
+        "spec": {
+          "braked_share": 0.5,
+          "costs": {
+            "fee_rate": 0.0005,
+            "slippage_bps": 5.0
+          },
+          "lag_months": 0,
+          "lookback_months": 10,
+          "period": "B",
+          "rebalance_band": 0.05,
+          "rule": "sma",
+          "rule_code_hash": "9da7193e144f822c",
+          "study": "pm_crash_brake_v1",
+          "tax": {
+            "allowance": 0.0,
+            "equity_partial_exemption": 0.3,
+            "rate": 0.26375
+          }
+        },
+        "static": {
+          "after_tax_cagr": 0.07568215168004189,
+          "ann_vol": 0.1357086621267845,
+          "avg_equity": 0.8957180738732049,
+          "cagr": 0.08259951687560863,
+          "cvar_12m": -0.2838012406973093,
+          "kurtosis": 4.39964210344509,
+          "max_drawdown": 0.4819146274536915,
+          "n_months": 301,
+          "sharpe": 0.5309327657592752,
+          "skew": -0.6292393746189663,
+          "tax_paid": 1240.5692335582014,
+          "trades_per_year": 0.23920265780730898,
+          "under_water_months": 64
+        },
+        "static_share": 0.8738279818157825
+      },
+      {
+        "brake": {
+          "after_tax_cagr": 0.07486109019783571,
+          "ann_vol": 0.1333139424047258,
+          "avg_equity": 0.9380699558480846,
+          "cagr": 0.07803501582431926,
+          "cvar_12m": -0.2840823159806177,
+          "kurtosis": 3.7720445874699786,
+          "max_drawdown": 0.49017062053391025,
+          "n_months": 301,
+          "sharpe": 0.5059396723771002,
+          "skew": -0.5725785232389562,
+          "tax_paid": 7050.203119389669,
+          "trades_per_year": 1.4750830564784054,
+          "under_water_months": 71
+        },
+        "deflated_sharpe": 0.9902637739956783,
+        "name": "brake_sma10_25",
+        "probabilistic_sharpe": 0.9921046776283883,
+        "spec": {
+          "braked_share": 0.25,
+          "costs": {
+            "fee_rate": 0.0005,
+            "slippage_bps": 5.0
+          },
+          "lag_months": 0,
+          "lookback_months": 10,
+          "period": "B",
+          "rebalance_band": 0.05,
+          "rule": "sma",
+          "rule_code_hash": "9da7193e144f822c",
+          "study": "pm_crash_brake_v1",
+          "tax": {
+            "allowance": 0.0,
+            "equity_partial_exemption": 0.3,
+            "rate": 0.26375
+          }
+        },
+        "static": {
+          "after_tax_cagr": 0.07995411346462111,
+          "ann_vol": 0.14741150074536175,
+          "avg_equity": 0.963881828379607,
+          "cagr": 0.08735823307708435,
+          "cvar_12m": -0.31136648204380285,
+          "kurtosis": 4.655258453034178,
+          "max_drawdown": 0.5174428433297054,
+          "n_months": 301,
+          "sharpe": 0.5302291628149101,
+          "skew": -0.6607477964478619,
+          "tax_paid": 650.8464592660752,
+          "trades_per_year": 0.079734219269103,
+          "under_water_months": 66
+        },
+        "static_share": 0.9380699558480846
+      },
+      {
+        "brake": {
+          "after_tax_cagr": 0.06612834863803818,
+          "ann_vol": 0.10488590963887592,
+          "avg_equity": 0.75137626939885,
+          "cagr": 0.06737596636429788,
+          "cvar_12m": -0.16291332226172614,
+          "kurtosis": 5.173344199760489,
+          "max_drawdown": 0.262146485969302,
+          "n_months": 301,
+          "sharpe": 0.5147796182281618,
+          "skew": -0.4568364731657587,
+          "tax_paid": 7781.182227887776,
+          "trades_per_year": 1.3953488372093024,
+          "under_water_months": 72
+        },
+        "deflated_sharpe": 0.9914992575706179,
+        "name": "brake_sma10_100",
+        "probabilistic_sharpe": 0.9931359140583154,
+        "spec": {
+          "braked_share": 1.0,
+          "costs": {
+            "fee_rate": 0.0005,
+            "slippage_bps": 5.0
+          },
+          "lag_months": 0,
+          "lookback_months": 10,
+          "period": "B",
+          "rebalance_band": 0.05,
+          "rule": "sma",
+          "rule_code_hash": "9da7193e144f822c",
+          "study": "pm_crash_brake_v1",
+          "tax": {
+            "allowance": 0.0,
+            "equity_partial_exemption": 0.3,
+            "rate": 0.26375
+          }
+        },
+        "static": {
+          "after_tax_cagr": 0.06625070812181155,
+          "ann_vol": 0.11597640996419634,
+          "avg_equity": 0.770593266572867,
+          "cagr": 0.07218467002147277,
+          "cvar_12m": -0.2526901084211088,
+          "kurtosis": 4.502750145262858,
+          "max_drawdown": 0.4354502375418434,
+          "n_months": 301,
+          "sharpe": 0.5157364904770124,
+          "skew": -0.6642367910950325,
+          "tax_paid": 1943.2618915179532,
+          "trades_per_year": 0.4385382059800665,
+          "under_water_months": 65
+        },
+        "static_share": 0.75137626939885
+      },
+      {
+        "brake": {
+          "after_tax_cagr": 0.07122662697895676,
+          "ann_vol": 0.12188559915651143,
+          "avg_equity": 0.8562574315144302,
+          "cagr": 0.07481429436089315,
+          "cvar_12m": -0.22617936416874337,
+          "kurtosis": 4.4962908244572315,
+          "max_drawdown": 0.3869089377742724,
+          "n_months": 301,
+          "sharpe": 0.5170145435401305,
+          "skew": -0.48916564647873206,
+          "tax_paid": 5731.657266046441,
+          "trades_per_year": 1.1162790697674418,
+          "under_water_months": 42
+        },
+        "deflated_sharpe": 0.9917050628211324,
+        "name": "brake_tsmom12_50",
+        "probabilistic_sharpe": 0.993305309533018,
+        "spec": {
+          "braked_share": 0.5,
+          "costs": {
+            "fee_rate": 0.0005,
+            "slippage_bps": 5.0
+          },
+          "lag_months": 0,
+          "lookback_months": 12,
+          "period": "B",
+          "rebalance_band": 0.05,
+          "rule": "tsmom",
+          "rule_code_hash": "9da7193e144f822c",
+          "study": "pm_crash_brake_v1",
+          "tax": {
+            "allowance": 0.0,
+            "equity_partial_exemption": 0.3,
+            "rate": 0.26375
+          }
+        },
+        "static": {
+          "after_tax_cagr": 0.07414220626045531,
+          "ann_vol": 0.13248013172767956,
+          "avg_equity": 0.8739826165420042,
+          "cagr": 0.08108549462106707,
+          "cvar_12m": -0.2796874411543731,
+          "kurtosis": 4.490166712315229,
+          "max_drawdown": 0.4762663752276234,
+          "n_months": 301,
+          "sharpe": 0.5299192783311063,
+          "skew": -0.6352451800469515,
+          "tax_paid": 1095.5237465504433,
+          "trades_per_year": 0.23920265780730898,
+          "under_water_months": 65
+        },
+        "static_share": 0.8562574315144302
+      },
+      {
+        "brake": {
+          "after_tax_cagr": 0.0697625636888386,
+          "ann_vol": 0.12501769294900536,
+          "avg_equity": 0.8765721714972692,
+          "cagr": 0.07200687710459319,
+          "cvar_12m": -0.24185236722673487,
+          "kurtosis": 4.318836843809718,
+          "max_drawdown": 0.4236778345286294,
+          "n_months": 301,
+          "sharpe": 0.48598207275294975,
+          "skew": -0.5021043970296712,
+          "tax_paid": 7268.814736791941,
+          "trades_per_year": 1.5548172757475083,
+          "under_water_months": 69
+        },
+        "deflated_sharpe": 0.9878740885280952,
+        "name": "brake_sma10_50_late",
+        "probabilistic_sharpe": 0.9901203520163645,
+        "spec": {
+          "braked_share": 0.5,
+          "costs": {
+            "fee_rate": 0.0005,
+            "slippage_bps": 5.0
+          },
+          "lag_months": 1,
+          "lookback_months": 10,
+          "period": "B",
+          "rebalance_band": 0.05,
+          "rule": "sma",
+          "rule_code_hash": "9da7193e144f822c",
+          "study": "pm_crash_brake_v1",
+          "tax": {
+            "allowance": 0.0,
+            "equity_partial_exemption": 0.3,
+            "rate": 0.26375
+          }
+        },
+        "static": {
+          "after_tax_cagr": 0.0758884076717179,
+          "ann_vol": 0.13598221681439998,
+          "avg_equity": 0.8978717059203098,
+          "cagr": 0.08280249105806181,
+          "cvar_12m": -0.28457987204332064,
+          "kurtosis": 4.405329702546451,
+          "max_drawdown": 0.4831317038396925,
+          "n_months": 301,
+          "sharpe": 0.5315349819609771,
+          "skew": -0.6314841350369165,
+          "tax_paid": 1262.1493791315659,
+          "trades_per_year": 0.23920265780730898,
+          "under_water_months": 65
+        },
+        "static_share": 0.8765721714972692
+      }
+    ]
+  },
+  "pass_bar": {
+    "b1_drawdown_below_static": true,
+    "b2_cvar_better_than_static": true,
+    "c1_drawdown_below_static": true,
+    "c2_cvar_better_than_static": true,
+    "c3_under_water_not_longer": true,
+    "c4_cost_within_half_point": false,
+    "c5_drawdown_cut_vs_buy_and_hold": true,
+    "c6_bootstrap_drawdown_share": true,
+    "passed": false,
+    "period_a": false
+  },
+  "rule_code_hash": "9da7193e144f822c",
+  "study": "pm_crash_brake_v1"
+}
