@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -14,6 +15,8 @@ from quantdesk.data.bars import quality_report
 from quantdesk.data.binance import load_symbol, month_range, read_manifest, write_manifest
 from quantdesk.lab import report
 from quantdesk.lab.experiment import run_study
+from quantdesk.lab.metrics import daily_returns
+from quantdesk.lab.overfitting import run_overfit_check, trial_returns
 from quantdesk.lab.splits import DEV, HOLDOUT, HoldoutLock, HoldoutLockError, Period, truncate_to
 from quantdesk.lab.stress import DEV_CRASHES, HOLDOUT_CRASHES
 from quantdesk.lab.trial_log import TrialLog, spec_hash
@@ -124,6 +127,38 @@ def cmd_holdout(args: argparse.Namespace) -> int:
     return rc
 
 
+# equity.csv is rounded to cents, which moves a Sharpe ratio by about 1e-6
+EQUITY_CSV_RTOL = 1e-5
+
+
+def cmd_overfit(args: argparse.Namespace) -> int:
+    """PBO and CPCV over every development trial, from the committed study outputs.
+
+    Development period only: the holdout has one frozen rule and nothing to choose
+    between, and its data must not be used for a choice.
+    """
+    from quantdesk.lab import overfitting
+
+    study = ROOT / "research" / "dev"
+    meta = json.loads((study / "metrics.json").read_text())
+    if meta["period"] != DEV.name:
+        print("the overfitting check runs on development results only", file=sys.stderr)
+        return 2
+    equity = pd.read_csv(study / "equity.csv", index_col=0, parse_dates=True)
+    if equity.index[-1] > DEV.end:
+        print(f"equity runs past the development end {DEV.end:%Y-%m-%d}; refusing", file=sys.stderr)
+        return 2
+    rets = equity.apply(daily_returns)
+    bench_names = [b["name"] for b in meta["benchmarks"]]
+    trials = trial_returns(
+        TrialLog(TRIAL_LOG), rets.drop(columns=bench_names), DEV.name, rtol=EQUITY_CSV_RTOL
+    )
+    rep = run_overfit_check(trials, DEV.name, rets[bench_names], primary=meta["primary"])
+    overfitting.write(rep, study)
+    print(overfitting.to_markdown(rep))
+    return 0
+
+
 def cmd_signal(args: argparse.Namespace) -> int:
     """Latest targets of the primary rule for a flat book (paper use).
 
@@ -153,6 +188,9 @@ def main(argv: list[str] | None = None) -> int:
         func=cmd_freeze
     )
     sub.add_parser("holdout", help="run the single holdout test").set_defaults(func=cmd_holdout)
+    sub.add_parser(
+        "overfit", help="PBO and CPCV over every development trial (needs `dev` first)"
+    ).set_defaults(func=cmd_overfit)
     sg = sub.add_parser("signal", help="latest targets of the primary rule")
     sg.add_argument("--end", required=True, help="last complete month, YYYY-MM")
     sg.set_defaults(func=cmd_signal)

@@ -100,14 +100,22 @@ class TrialLog:
                 out.append(TrialRecord(**json.loads(line)))
         return out
 
+    def latest_trials(self, period: str = "dev") -> dict[str, TrialRecord]:
+        """The latest record of each distinct spec tested in `period`, by spec hash.
+
+        Ordered by when each spec was *first* tested, so the order is stable as re-runs
+        are appended.
+        """
+        out: dict[str, TrialRecord] = {}
+        for r in self.records():
+            if r.period == period:
+                out[r.spec_hash] = r
+        return out
+
     def distinct_trials(self, period: str = "dev") -> dict[str, float]:
         """Per-period Sharpe of each distinct spec tested in `period` (latest run wins).
 
         Re-running an identical spec on identical data is not a new trial; a changed
         spec is, even if the variant name is reused.
         """
-        out: dict[str, float] = {}
-        for r in self.records():
-            if r.period == period:
-                out[r.spec_hash] = r.sharpe_per_period
-        return out
+        return {h: r.sharpe_per_period for h, r in self.latest_trials(period).items()}
