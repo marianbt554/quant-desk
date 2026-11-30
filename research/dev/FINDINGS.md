@@ -122,18 +122,42 @@ holdout exactly as registered. The variants were not tested on the holdout.
 Run later with `quantdesk overfit` on the committed development outputs, with settings
 registered in code before this first run. Full output: [overfitting.md](overfitting.md).
 
-- **PBO 0.93.** Over 12,870 halvings of 2018 to 2022, the variant with the best in-sample
-  Sharpe ranked in the bottom half out of sample 93% of the time. A one-off check after the
-  registered run, with 8 to 20 blocks instead of 16, gave 0.87 to 0.94, so this is not a
-  product of the block count.
+- **PBO 0.93**, against a no-skill baseline of 0.57 for seven variants (with an odd
+  number, the middle rank counts as "at or below the median"). Over 12,870 halvings of
+  2018 to 2022, the variant with the best in-sample Sharpe ranked at or below the median
+  out of sample 93% of the time, strictly below it 88% of the time. A one-off check after
+  the registered run, with 8 to 20 blocks instead of 16, gave 0.87 to 0.94.
+- **But PBO from one history of seven similar variants is very uncertain.** A block
+  bootstrap of the same returns puts it anywhere from 0.12 to 0.93 (5th to 95th
+  percentile, median 0.51). In simulations of seven near-copies with identical edges and
+  pure noise between them, a single history gives about 0.15 to 0.92. So 0.93 is close
+  to what noise alone produces about one time in twenty.
 - **CPCV.** Picking the best training Sharpe on each of 45 purged and embargoed splits
-  earned a Sharpe of 0.32 to 0.55 on the 9 out-of-sample paths (median 0.40). Every path
-  is below buy-and-hold BTC (0.62) and below the pre-registered primary over the same
-  days (0.69). The best variant chosen with hindsight shows 0.75.
+  earned a Sharpe of 0.32 to 0.55 on the 9 out-of-sample paths (median 0.40), below every
+  variant's full-period Sharpe (0.57 to 0.75) and below buy-and-hold BTC (0.62).
+- **The pick-worst control explains most of that gap.** Keeping the *worst* training
+  Sharpe instead gives paths of 0.65 to 1.10 (median 0.86), above every variant, which no
+  real rule can do. Both PBO and CPCV split one fixed history into complementary parts:
+  when the variants' full-period results are this close, whatever leads in training must
+  trail in testing.
+- **A time-ordered check agrees** (a one-off review check, not part of the command):
+  choosing each quarter the variant with the best Sharpe over the previous year earned
+  0.91 from 2019-Q2 to 2022, the same as an equal-weight mix of all seven (0.91).
 
 **What it means.** The seven variants are near-copies (daily return correlations 0.83 to
-0.99), and the gaps between their Sharpe ratios came from a few episodes that did not
-repeat. Choosing among them by backtest would have done worse than not choosing.
+0.99) and their full-period Sharpe ratios are closer to each other than noise alone would
+usually leave them. They cannot be told apart, so choosing among them by backtest adds
+nothing. The data does *not* show that choosing would have cost money in future, nor that
+one variant's gains were reliably given back later: the relative returns of each variant
+from one block to the next are uncorrelated (−0.17 to 0.08).
+
 This does not change the verdict on the primary, which was fixed before any result and
-failed on its own terms. It confirms two rules of the protocol: variants are robustness
+failed on its own terms. It supports two rules of the protocol: variants are robustness
 checks, not candidates to pick from, and a failed rule is not re-tuned on the same data.
+
+**What changed after the first run.** The numerical settings (16 blocks; 10 groups, 2
+tested; purge 0; embargo 20) are unchanged. After the first run the interpretation text
+was revised twice: once straight after seeing 0.93 (a "very high" tier was added), and
+again in review, which replaced that wording, added the no-skill baseline, the bootstrap
+band (200 resamples, 20-day blocks, seed 0, registered as `ADDED_AFTER_FIRST_RUN`) and
+the pick-worst control. None of these change PBO or the CPCV paths.

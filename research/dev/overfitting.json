@@ -19,6 +19,11 @@
     "purge_days": 0,
     "embargo_days": 20
   },
+  "added_after_first_run": {
+    "bootstrap_paths": 200,
+    "mean_block_days": 20,
+    "seed": 0
+  },
   "full_sample_sharpe": {
     "trend_ensemble_vt_stop": 0.6870979925797331,
     "trend_ensemble_vt_nostop": 0.6860626443778942,
@@ -34,6 +39,15 @@
   },
   "pbo": {
     "pbo": 0.9338772338772339,
+    "pbo_strict": 0.8753690753690754,
+    "null_pbo": 0.5714285714285714,
+    "bootstrap": {
+      "p05": 0.11976689976689976,
+      "p50": 0.5127428127428126,
+      "p95": 0.9314374514374514,
+      "n_paths": 200,
+      "mean_block_days": 20
+    },
     "n_splits": 16,
     "n_combinations": 12870,
     "n_obs": 1738,
@@ -116,6 +130,17 @@
       "trend_ensemble_vt_nostop",
       "trend_ensemble_vt_nostop",
       "trend_sma50_vt_stop"
+    ],
+    "control_pick_worst_path_sharpe": [
+      1.0603469488149642,
+      0.9282029428238644,
+      0.7309378245448535,
+      0.7604559310672,
+      0.7154279818165213,
+      1.1045860663075517,
+      0.6507592094976061,
+      0.9058464802412792,
+      0.8615678063184886
     ]
   }
 }

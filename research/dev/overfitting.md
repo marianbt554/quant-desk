@@ -6,7 +6,9 @@ Daily returns 2018-03-30 to 2022-12-31 (1738 days) of all 7 distinct trials in t
 
 The 1738 days are cut into 16 blocks. For each of the 12,870 ways to pick half of them as in-sample, the variant with the best in-sample Sharpe is found and ranked out of sample.
 
-- **PBO: 0.93** (very high: the in-sample best usually lands in the bottom half out of sample, so what made it look best did not repeat).
+- **PBO: 0.93** (above the no-skill baseline: the in-sample best usually ranks in the bottom half out of sample. With few, similar variants this also happens often under pure noise, so read it with the bootstrap band and the pick-worst control below).
+- No-skill baseline for 7 variants: 0.57. With an odd number of variants the middle rank has a logit of exactly 0 and counts as at or below the median; strictly below the median: 0.88.
+- Bootstrap band (200 histories resampled in blocks of about 20 days): 0.12 to 0.93 (5th to 95th percentile), median 0.51.
 - Median logit of the pick's out-of-sample rank: -1.95 (0 is the median; negative is the bottom half).
 - Out-of-sample Sharpe on in-sample Sharpe of the pick, across combinations: slope -0.96, intercept 1.30. In-sample and out-of-sample are complementary halves of one history, so for any single variant a better half means a worse other half: a slope near -1 is partly built in, and PBO is the number to read.
 - Share of combinations where the pick lost money out of sample: 0.19.
@@ -31,6 +33,9 @@ The 1738 days are cut into 16 blocks. For each of the 12,870 ways to pick half o
 | Path Sharpe, median | 0.40 |
 | Path Sharpe, maximum | 0.55 |
 | Best full-period Sharpe of any variant (chosen with hindsight) | 0.75 |
+| Worst full-period Sharpe of any variant | 0.57 |
+| Control, keep the *worst* training Sharpe: path median | 0.86 |
+| Control, keep the worst training Sharpe: path range | 0.65 to 1.10 |
 | Paths at or below buy_and_hold_btc (0.62) | 100% |
 | Paths at or below buy_and_hold_btc_eth (0.68) | 100% |
 
@@ -39,5 +44,5 @@ Paths: 0.32, 0.32, 0.33, 0.33, 0.40, 0.43, 0.43, 0.49, 0.55.
 ## Reading this
 
 - PBO and CPCV judge the *selection* among these variants, not any single rule. A rule fixed in advance, as the primary was, is judged by its probabilistic and deflated Sharpe ratios in the study report.
-- PBO compares variants with each other. Near-copies that share the same real edge and differ only by day-to-day noise give a PBO near 0.5. Well above 0.5 means the gaps between them came from a few episodes that did not repeat (the in-sample best had its lucky episode in-sample). Either way it says nothing about whether the common idea works; that is the CPCV paths' and the deflated Sharpe's question.
+- PBO compares variants with each other. Near-copies that share the same real edge and differ only by day-to-day noise give the no-skill baseline *on average*, but a single history scatters widely around it. Both PBO and CPCV split one fixed history into complementary parts, so when the variants' full-period results are close, whatever leads in training must trail in testing. That is why a pick-worst control is shown: if it scores above every variant, the shortfall of the pick-best paths is mostly this mirror image, and the honest reading is that the variants cannot be told apart, not that choosing would cost money in future. Neither says whether the common idea works; that is the deflated Sharpe's question.
 - CPCV paths reuse the same days, so they are not independent: their spread understates the true uncertainty.

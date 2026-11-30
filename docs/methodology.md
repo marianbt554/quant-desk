@@ -241,12 +241,31 @@ evening before.
   there is nothing to speed up (see [performance.md](performance.md)). A literal,
   slow implementation in the tests must agree to 1e-12.
 
-**How to read it.** PBO compares the variants with each other. Near-copies that share the
-same edge and differ only by daily noise give about 0.5. Well above 0.5 means the gaps
-between them came from a few episodes that did not repeat: the in-sample winner had its
-good episode in-sample. Neither says whether the shared idea works; the CPCV paths and the
-deflated Sharpe do. The slope of out-of-sample on in-sample Sharpe is reported but is
-close to -1 by construction (the two halves make up one fixed history).
+**How to read it.** PBO compares the variants with each other. With no skill, PBO is
+0.5 for an even number of variants and (N + 1) / 2N for an odd number (4/7 for seven),
+because the middle rank has a logit of exactly 0 and is counted as at or below the median
+(as in the R `pbo` package); the share strictly below the median is reported too.
+Near-copies that share the same edge give that baseline on average, but one history
+scatters widely around it, so the report adds a block-bootstrap band.
+
+Both PBO and CPCV split one fixed history into complementary parts. When the variants'
+full-period results are close, whatever leads in training must trail in testing, so a
+PBO above the baseline and CPCV paths below every variant can both appear without any
+real cost to choosing. The report therefore also runs CPCV keeping the *worst* training
+Sharpe: if that control scores above every variant, the pick-best shortfall is mostly
+this mirror image, and the reading is "the variants cannot be told apart", not "choosing
+loses money". The slope of out-of-sample on in-sample Sharpe is close to -1 for the same
+reason. Neither test says whether the shared idea works; the deflated Sharpe does.
+Bailey et al. designed PBO for large sets of candidates; with a handful it is a coarse,
+noisy estimate.
+
+*Trials are grouped by study as well as period*, because a later study (ETF trend rules)
+will also have a development period. A spec can name its study; specs without one, all
+crypto trials so far, are grouped by their symbols, so their spec hashes are unchanged.
+
+*The embargo is one-sided*, as in López de Prado: with a purge of 0, the days just before
+a test block stay in training. Volatility clustering works in both directions, but for a
+choice between fixed rules the effect is small.
 
 **Rejected**: walk-forward analysis as the main check (one path, and the result depends on
 the window chosen), plain k-fold cross-validation (no purge or embargo, so serially
