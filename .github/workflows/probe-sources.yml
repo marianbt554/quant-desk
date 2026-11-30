@@ -1,0 +1,27 @@
+# TEMPORARY: checks which public data sources answer from a GitHub runner. Prints only
+# headers, first rows and row counts up to 2022 (never later rows). Removed before review.
+name: probe-sources
+on:
+  push:
+    paths: [".github/workflows/probe-sources.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: |
+          set +e
+          ff=https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp
+          for z in F-F_Research_Data_Factors_CSV.zip Developed_3_Factors_CSV.zip Europe_3_Factors_CSV.zip; do
+            echo "=== $z"; curl -sL -m 60 -o f.zip -w "%{http_code} %{size_download}\n" "$ff/$z"
+            unzip -l f.zip | head -5; unzip -p f.zip | head -12; echo "lines: $(unzip -p f.zip | wc -l)"
+            unzip -p f.zip | grep -n -i -E "annual|copyright|^ *[a-z]" | head -8
+          done
+          probe() { echo "=== $1"; curl -sL -m 60 -A "quantdesk-research" -o out.txt -w "%{http_code} %{size_download} %{content_type}\n" "$2"; head -c 700 out.txt; echo; echo "lines: $(wc -l < out.txt)"; }
+          probe fred_brent "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DCOILBRENTEU&cosd=1987-01-01&coed=2022-12-31"
+          probe fred_tb3 "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DTB3&cosd=1999-01-01&coed=2022-12-31"
+          probe buba_gold "https://api.statistiken.bundesbank.de/rest/download/BBEX3/D.XAU.USD.EA.AC.C04?format=csv&lang=en&startPeriod=1998-01-01&endPeriod=2022-12-31"
+          probe msci_world "https://app2.msci.com/products/service/index/indexmaster/getLevelDataForGraph?currency_symbol=USD&index_variant=NETR&start_date=19981231&end_date=20221231&data_frequency=END_OF_MONTH&index_codes=990100"
+          probe stooq_dax "https://stooq.com/q/d/l/?s=%5Edax&d1=19980101&d2=20221231&i=m"
