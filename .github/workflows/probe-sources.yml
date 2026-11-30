@@ -13,15 +13,16 @@ jobs:
     steps:
       - run: |
           set +e
-          ff=https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp
-          for z in F-F_Research_Data_Factors_CSV.zip Developed_3_Factors_CSV.zip Europe_3_Factors_CSV.zip; do
-            echo "=== $z"; curl -sL -m 60 -o f.zip -w "%{http_code} %{size_download}\n" "$ff/$z"
-            unzip -l f.zip | head -5; unzip -p f.zip | head -12; echo "lines: $(unzip -p f.zip | wc -l)"
-            unzip -p f.zip | grep -n -i -E "annual|copyright|^ *[a-z]" | head -8
+          probe() { echo "=== $1"; curl -sL -m 60 -A "quantdesk-research" -o out.txt -w "%{http_code} %{size_download} %{content_type}\n" "$2"; head -c 400 out.txt; echo; }
+          probe lbma_gold_pm "https://prices.lbma.org.uk/json/gold_pm.json"
+          probe buba_gold_data "https://api.statistiken.bundesbank.de/rest/data/BBEX3/D.XAU.USD.EA.AC.C04?startPeriod=1998-01-01&endPeriod=1998-02-28"
+          probe buba_gold_c05 "https://api.statistiken.bundesbank.de/rest/download/BBEX3/D.XAU.USD.EA.AC.C05?format=csv&lang=en"
+          probe eia_brent "https://www.eia.gov/dnav/pet/hist_xls/RBRTEd.xls"
+          probe eia_api_page "https://www.eia.gov/dnav/pet/hist/LeafHandler.ashx?n=PET&s=RBRTE&f=M"
+          probe fred_plain "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DCOILBRENTEU"
+          probe gh_oil "https://raw.githubusercontent.com/datasets/oil-prices/main/README.md"
+          probe gh_gold "https://raw.githubusercontent.com/datasets/gold-prices/main/README.md"
+          for code in 990100 990500 990400 984000 902400 990200; do
+            probe "msci_$code" "https://app2.msci.com/products/service/index/indexmaster/getLevelDataForGraph?currency_symbol=USD&index_variant=NETR&start_date=19981231&end_date=20001231&data_frequency=END_OF_MONTH&index_codes=$code"
           done
-          probe() { echo "=== $1"; curl -sL -m 60 -A "quantdesk-research" -o out.txt -w "%{http_code} %{size_download} %{content_type}\n" "$2"; head -c 700 out.txt; echo; echo "lines: $(wc -l < out.txt)"; }
-          probe fred_brent "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DCOILBRENTEU&cosd=1987-01-01&coed=2022-12-31"
-          probe fred_tb3 "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DTB3&cosd=1999-01-01&coed=2022-12-31"
-          probe buba_gold "https://api.statistiken.bundesbank.de/rest/download/BBEX3/D.XAU.USD.EA.AC.C04?format=csv&lang=en&startPeriod=1998-01-01&endPeriod=2022-12-31"
-          probe msci_world "https://app2.msci.com/products/service/index/indexmaster/getLevelDataForGraph?currency_symbol=USD&index_variant=NETR&start_date=19981231&end_date=20221231&data_frequency=END_OF_MONTH&index_codes=990100"
-          probe stooq_dax "https://stooq.com/q/d/l/?s=%5Edax&d1=19980101&d2=20221231&i=m"
+          probe msci_gross_long "https://app2.msci.com/products/service/index/indexmaster/getLevelDataForGraph?currency_symbol=USD&index_variant=GRTR&start_date=19981231&end_date=20001231&data_frequency=END_OF_MONTH&index_codes=990100"
