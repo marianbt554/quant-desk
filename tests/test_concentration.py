@@ -223,6 +223,9 @@ def test_json_round_trip_and_cli(tmp_path, capsys) -> None:  # type: ignore[no-u
     (tmp_path / "c.json").write_text(json.dumps(caps))
     assert main(["caps", str(tmp_path / "p.json"), str(tmp_path / "c.json")]) == 0
     assert "ZORB" in capsys.readouterr().out
+    (tmp_path / "e.json").write_text(json.dumps({"cash": 0, "holdings": []}))
+    assert main(["caps", str(tmp_path / "e.json"), str(tmp_path / "c.json")]) == 2
+    assert "invalid input" in capsys.readouterr().err
     with pytest.raises(ValueError, match="kind"):
         portfolio_from_dict({"holdings": [{"symbol": "X", "kind": "bond", "value": 1}]})
 

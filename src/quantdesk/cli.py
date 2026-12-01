@@ -644,8 +644,12 @@ def cmd_caps(args: argparse.Namespace) -> int:
         portfolio_from_dict,
     )
 
-    portfolio = portfolio_from_dict(json.loads(Path(args.portfolio).read_text()))
-    policy = policy_from_dict(json.loads(Path(args.caps).read_text()))
+    try:
+        portfolio = portfolio_from_dict(json.loads(Path(args.portfolio).read_text()))
+        policy = policy_from_dict(json.loads(Path(args.caps).read_text()))
+    except (ValueError, KeyError) as e:
+        sys.stderr.write(f"caps: invalid input: {e}\n")
+        return 2
     sys.stdout.write(format_report(assess(portfolio, policy), args.monthly))
     return 0
 
