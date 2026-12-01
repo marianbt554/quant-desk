@@ -647,11 +647,22 @@ def cmd_caps(args: argparse.Namespace) -> int:
     try:
         portfolio = portfolio_from_dict(json.loads(Path(args.portfolio).read_text()))
         policy = policy_from_dict(json.loads(Path(args.caps).read_text()))
-    except (ValueError, KeyError) as e:
+        report = assess(portfolio, policy, via=args.via)
+    except (ValueError, KeyError, TypeError, AttributeError) as e:
         sys.stderr.write(f"caps: invalid input: {e}\n")
         return 2
-    sys.stdout.write(format_report(assess(portfolio, policy), args.monthly))
+    sys.stdout.write(format_report(report, args.monthly))
     return 0
+
+
+def _positive_float(text: str) -> float:
+    try:
+        v = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a number: {text!r}") from None
+    if not (v > 0 and v < float("inf")):
+        raise argparse.ArgumentTypeError("must be a positive amount")
+    return v
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -708,7 +719,15 @@ def main(argv: list[str] | None = None) -> int:
     cp = sub.add_parser("caps", help="concentration-cap report for a portfolio file (reports only)")
     cp.add_argument("portfolio", help="portfolio JSON: holdings, cash, fund look-through")
     cp.add_argument("caps", help="cap settings JSON")
-    cp.add_argument("--monthly", type=float, default=None, help="monthly contribution")
+    cp.add_argument(
+        "--monthly", type=_positive_float, default=None, help="monthly contribution (> 0)"
+    )
+    cp.add_argument(
+        "--via",
+        default=None,
+        help="a held fund with look-through that new money goes into; adds the new cash "
+        "needed that way, counting what the fund holds of each breach",
+    )
     cp.set_defaults(func=cmd_caps)
     sg = sub.add_parser("signal", help="latest targets of the primary rule")
     sg.add_argument("--end", required=True, help="last complete month, YYYY-MM")
