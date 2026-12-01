@@ -9,6 +9,7 @@ on:
     branches-ignore: [main]
     paths:
       - "src/**"
+      - "!src/quantdesk/pm/**" # portfolio tools, not used by the study
       - "research/data_manifest.json"
       - ".github/workflows/research.yml"
       - "uv.lock"

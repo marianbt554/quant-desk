@@ -31,37 +31,74 @@ For each breach, two numbers, for a person to weigh against tax and costs:
 | Number | Meaning | Formula (E exposure, T total, c cap) |
 | --- | --- | --- |
 | New cash needed | Fresh money into assets with no exposure to the name | E / c − T |
-| Months | New cash needed ÷ monthly contribution, rounded up, prices unchanged | |
+| Into fund F (`--via F`) | Fresh money into fund F, which holds a weight w of the name | (E − c·T) / (c − w); never if w ≥ c |
+| Months | Either amount ÷ monthly contribution, rounded up, prices unchanged | |
 | Trim to cap | Sell this much of the direct holding, proceeds kept as cash | E − c·T, at most the direct holding |
 
 If most of the exposure comes through funds, trimming the direct holding cannot reach
-the cap on its own; `trim_reaches_cap` is then false and the report says so. New cash
-put into a fund that itself holds the name dilutes more slowly than the formula
-assumes; the buy check below handles that case exactly.
+the cap on its own; `trim_reaches_cap` is then false and the report says so.
+
+Each remedy is worked out for one breach on its own, so they should not be added up:
+trimming a company also lowers its sector, and one amount of new cash dilutes every
+breach at once.
 
 ## Buy check
 
-`check_buy(portfolio, policy, buy, from_cash=False)` blocks a buy when, afterwards,
-any exposure is above its cap and its share went up. So buying more of an overweight
-company is blocked, and so is a buy that creates a new breach, while new money into a
-broad fund that holds less of the overweight than its current share passes, because it
-lowers that share.
+`check_buy(portfolio, policy, buy, from_cash=False)` looks at every capped exposure
+that is above its cap after the buy and whose share went up. It blocks the buy if:
+
+- the exposure was not above its cap before (the buy creates the breach), or
+- the buy itself is more concentrated in it than the cap allows: its look-through
+  weight in that company or sector (100% for a company or fund bought directly) is
+  above the cap.
+
+The second rule makes the verdict the same however the money is booked. Buying a broad
+fund that holds 0.5% of an overweight company raises that company's share slightly
+when paid from cash already in the portfolio, and lowers it when paid with new money.
+Either way it is not "buying more of the overweight", and it passes. Buying the
+company itself is blocked either way.
+
+A buy the check cannot see into is blocked: a fund with no look-through data, or a
+company with no sector. The check is a library function; the `caps` command only prints
+the report.
+
+## Identifiers and sectors
+
+- Company and fund keys are trimmed and upper-cased before they are compared.
+- A key shaped like an ISIN must have a valid check digit, or the input is rejected.
+- `aliases` maps one company key to another, for two share classes of one company.
+- If some company keys are ISINs and others are not, the report says so: the same
+  company under two keys would be counted as two smaller ones.
+- Sector names must be one of the 11 GICS sectors (Communication Services, Consumer
+  Discretionary, Consumer Staples, Energy, Financials, Health Care, Industrials,
+  Information Technology, Materials, Real Estate, Utilities) or Commodities, Crypto,
+  Other. Case does not matter. Map other taxonomies (ICB on FTSE-based funds) by hand.
+- Fact sheets round: a breakdown adding up to at most 100.5% is scaled back to 100%,
+  and negative lines (cash or derivatives) are dropped, each with a note in the report.
+  More than 100.5% is an error.
+- Unknown keys in either file are rejected, so a typo cannot silently drop a cap. Any
+  override looser than its default cap is listed at the top of the report.
 
 ## File format
 
-Portfolio (values in the base currency, at market value):
+Portfolio (values in the base currency, at market value). Allowed keys: `cash`,
+`holdings`, `look_through`, `aliases`, `as_of`, `base_currency`; per holding `symbol`,
+`kind`, `value`, `sector`, `name`; per fund `companies`, `sectors`, `source`, `as_of`.
 
 ```json
 {
   "cash": 500,
   "holdings": [
     {"symbol": "WIDE", "kind": "fund", "value": 6000},
-    {"symbol": "ZORB", "kind": "company", "sector": "Tech", "value": 3000}
+    {"symbol": "ZORB", "name": "Zorb", "kind": "company",
+     "sector": "Information Technology", "value": 3000}
   ],
+  "aliases": {},
   "look_through": {
     "WIDE": {
+      "source": "issuer fact sheet, 2026-11-30",
       "companies": {"ZORB": 0.05},
-      "sectors": {"Tech": 0.30, "Health": 0.20, "Other": 0.50}
+      "sectors": {"Information Technology": 0.30, "Health Care": 0.20, "Other": 0.50}
     }
   }
 }
@@ -89,6 +126,7 @@ breakdown should cover the whole fund.
 - **Two remedies, no choice.** Diluting with new cash avoids tax and costs but can take
   a long time; trimming is quick but realises gains. Which is right is a judgement the
   code shows the numbers for and leaves to a person.
-- **Share, not amount, decides the buy check.** "Never buy more of what is above its cap"
-  read as an amount would block every broad-fund purchase that holds a sliver of the
-  overweight name, which is the very purchase that dilutes it.
+- **The buy is judged by its own concentration.** "Never buy more of what is above its
+  cap" read as an amount would block every broad-fund purchase that holds a sliver of
+  the overweight name, which is the very purchase that dilutes it. Read as "the share
+  went up", it would depend on whether the deposit had been booked yet.

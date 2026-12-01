@@ -155,8 +155,8 @@ uv run quantdesk etf-dev     # ETF trend study, development period (downloads it
 uv run quantdesk etf-overfit # PBO and CPCV over the ETF study's trials
 ```
 
-`quantdesk caps portfolio.json caps.json --monthly 400` prints the concentration-cap
-report for a portfolio file (see [docs/concentration.md](docs/concentration.md)). It only
+`quantdesk caps portfolio.json caps.json --monthly 400 [--via FUND]` prints the
+concentration-cap report for a portfolio file (see [docs/concentration.md](docs/concentration.md)). It only
 reports; real holdings and cap settings are kept outside this repository.
 
 `quantdesk brake-run` and `quantdesk donchian-run` are each study's single locked run on
