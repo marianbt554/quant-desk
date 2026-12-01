@@ -635,6 +635,36 @@ def cmd_donchian_run(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_caps(args: argparse.Namespace) -> int:
+    """Print the concentration-cap report. Reads two local JSON files, writes nothing."""
+    from quantdesk.pm.concentration import (
+        assess,
+        format_report,
+        policy_from_dict,
+        portfolio_from_dict,
+    )
+
+    try:
+        portfolio = portfolio_from_dict(json.loads(Path(args.portfolio).read_text()))
+        policy = policy_from_dict(json.loads(Path(args.caps).read_text()))
+        report = assess(portfolio, policy, via=args.via)
+    except (ValueError, KeyError, TypeError, AttributeError) as e:
+        sys.stderr.write(f"caps: invalid input: {e}\n")
+        return 2
+    sys.stdout.write(format_report(report, args.monthly))
+    return 0
+
+
+def _positive_float(text: str) -> float:
+    try:
+        v = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a number: {text!r}") from None
+    if not (v > 0 and v < float("inf")):
+        raise argparse.ArgumentTypeError("must be a positive amount")
+    return v
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="quantdesk", description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -686,6 +716,19 @@ def main(argv: list[str] | None = None) -> int:
         help="use Bitstamp data that differs from the recorded fingerprint, and report it",
     )
     dr.set_defaults(func=cmd_donchian_run)
+    cp = sub.add_parser("caps", help="concentration-cap report for a portfolio file (reports only)")
+    cp.add_argument("portfolio", help="portfolio JSON: holdings, cash, fund look-through")
+    cp.add_argument("caps", help="cap settings JSON")
+    cp.add_argument(
+        "--monthly", type=_positive_float, default=None, help="monthly contribution (> 0)"
+    )
+    cp.add_argument(
+        "--via",
+        default=None,
+        help="a held fund with look-through that new money goes into; adds the new cash "
+        "needed that way, counting what the fund holds of each breach",
+    )
+    cp.set_defaults(func=cmd_caps)
     sg = sub.add_parser("signal", help="latest targets of the primary rule")
     sg.add_argument("--end", required=True, help="last complete month, YYYY-MM")
     sg.set_defaults(func=cmd_signal)

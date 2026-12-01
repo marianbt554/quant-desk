@@ -155,6 +155,10 @@ uv run quantdesk etf-dev     # ETF trend study, development period (downloads it
 uv run quantdesk etf-overfit # PBO and CPCV over the ETF study's trials
 ```
 
+`quantdesk caps portfolio.json caps.json --monthly 400 [--via FUND]` prints the
+concentration-cap report for a portfolio file (see [docs/concentration.md](docs/concentration.md)). It only
+reports; real holdings and cap settings are kept outside this repository.
+
 `quantdesk brake-run` and `quantdesk donchian-run` are each study's single locked run on
 real data; they refuse to run a second time.
 
@@ -182,6 +186,8 @@ src/quantdesk/
               the two monthly ETF rules; the crash brake; the Donchian ensemble
   backtest/   hourly event-driven engine, cost model, tax lots and tax model;
               month-end simulator with German fund tax for the ETF study
+  pm/         concentration caps per company, fund and sector, looking through
+              funds; breach report, ways back under the cap, buy check
   lab/        metrics, deflated Sharpe, block bootstrap, crash replays, trial log,
               dev/holdout split and lock, CPCV and PBO, report writer
 native/       optional Rust kernels (PyO3 + maturin): core/ is pure Rust with its own

@@ -1,0 +1,44 @@
+# Names that must never appear in this public repo (for example private holdings).
+# They live only in the PRIVATE_TERMS secret; the script reports hits by location,
+# never by text, because a public repo's logs are public. See the script's docstring
+# for what is scanned.
+#
+# Never add pull_request_target, issue_comment or any other trigger that runs with the
+# secret on text a stranger controls: pass/fail and hit locations are public, so it
+# would let anyone test guesses at the terms. Fork pull requests get no secrets and
+# skip; everything else fails while the secret is missing.
+name: private-terms
+
+on:
+  push:
+  pull_request:
+    types: [opened, synchronize, reopened, edited] # edited: a changed PR title or body
+  schedule:
+    - cron: "17 5 * * *" # daily: catches comments and reviews, which trigger nothing
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+concurrency:
+  group: private-terms-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # every branch and its whole history
+          persist-credentials: false
+      - name: No private terms in files, history, refs, owner-written text or PR text
+        env:
+          PRIVATE_TERMS: ${{ secrets.PRIVATE_TERMS }}
+          GITHUB_TOKEN: ${{ github.token }}
+          FORK_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: python3 .github/scripts/private_terms.py

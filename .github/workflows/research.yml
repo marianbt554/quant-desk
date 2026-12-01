@@ -1,7 +1,9 @@
 # Runs the development-period study (2017-08 to 2022-12) on real Binance data and
 # commits the report back to the branch, so every published number comes from code at
-# a known commit. Deterministic: re-running unchanged code on the same data changes
-# nothing and makes no commit. The holdout is NOT touched here (see holdout.yml).
+# a known commit. Re-running unchanged code on the same data gives the same results up
+# to the last bits of a float, which can differ between runner CPUs; that noise is
+# restored before committing (.github/scripts/drop_float_noise.py), so it makes no
+# commit. The holdout is NOT touched here (see holdout.yml).
 name: research-dev
 
 on:
@@ -9,6 +11,7 @@ on:
     branches-ignore: [main]
     paths:
       - "src/**"
+      - "!src/quantdesk/pm/**" # portfolio tools, not used by the study
       - "research/data_manifest.json"
       - ".github/workflows/research.yml"
       - "uv.lock"
@@ -52,6 +55,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python3 .github/scripts/drop_float_noise.py research/dev
           git add research/dev research/trial_log.jsonl research/data_manifest.json
           if git diff --cached --quiet; then
             echo "results unchanged"

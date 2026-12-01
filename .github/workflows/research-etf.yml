@@ -1,7 +1,9 @@
 # Runs the ETF trend study's development period (2001-09 to 2022-12) on the real data
 # and commits the report back to the branch, so every published number comes from code
-# at a known commit. Deterministic: unchanged code on unchanged data changes nothing and
-# makes no commit. The holdout is NOT touched here (see research-etf-holdout.yml).
+# at a known commit. Unchanged code on unchanged data gives the same results up to the
+# last bits of a float, which can differ between runner CPUs; that noise is restored
+# before committing (.github/scripts/drop_float_noise.py), so it makes no commit.
+# The holdout is NOT touched here (see research-etf-holdout.yml).
 name: research-etf-dev
 
 on:
@@ -9,6 +11,7 @@ on:
     branches-ignore: [main]
     paths:
       - "src/**"
+      - "!src/quantdesk/pm/**" # portfolio tools, not used by the study
       - "research/etf_trend/data_manifest.json"
       - ".github/workflows/research-etf.yml"
       - "uv.lock"
@@ -44,6 +47,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python3 .github/scripts/drop_float_noise.py research/etf_trend
           git add research/etf_trend research/trial_log.jsonl
           if git diff --cached --quiet; then
             echo "results unchanged"
