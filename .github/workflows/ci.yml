@@ -92,3 +92,22 @@ jobs:
       - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Statements and PDFs never belong here (docs/importing.md). The whole history is
+  # checked, and only a count is printed: file names can be personal, and logs of a
+  # public repository are public.
+  no-statements:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: No broker statements or PDFs, now or in history
+        run: |
+          n=$( { git ls-files; git log --all --name-only --format=; } \
+               | grep -ciE '\.pdf$|(^|/)(inbox|statements)/' || true)
+          if [ "$n" -gt 0 ]; then
+            echo "::error::$n path(s) look like a statement or PDF (names not printed)"
+            exit 1
+          fi

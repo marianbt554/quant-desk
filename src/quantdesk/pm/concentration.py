@@ -675,7 +675,18 @@ def format_report(report: CapReport, monthly_contribution: float | None = None) 
 # --- JSON input ----------------------------------------------------------------------
 
 _PORTFOLIO_KEYS = {"cash", "holdings", "look_through", "aliases", "as_of", "base_currency"}
-_HOLDING_KEYS = {"symbol", "kind", "value", "sector", "name"}
+# quantity, price and price_currency are carried for the record (an import writes them)
+# and not used by the check.
+_HOLDING_KEYS = {
+    "symbol",
+    "kind",
+    "value",
+    "sector",
+    "name",
+    "quantity",
+    "price",
+    "price_currency",
+}
 _LOOK_THROUGH_KEYS = {"companies", "sectors", "source", "as_of"}
 _POLICY_KEYS = {
     "max_company",

@@ -83,7 +83,8 @@ the report.
 
 Portfolio (values in the base currency, at market value). Allowed keys: `cash`,
 `holdings`, `look_through`, `aliases`, `as_of`, `base_currency`; per holding `symbol`,
-`kind`, `value`, `sector`, `name`; per fund `companies`, `sectors`, `source`, `as_of`.
+`kind`, `value`, `sector`, `name` (and, written by an import, `quantity`, `price`,
+`price_currency`); per fund `companies`, `sectors`, `source`, `as_of`.
 
 ```json
 {
@@ -121,6 +122,9 @@ breakdown should cover the whole fund.
 
 - **No default caps.** The numbers are a portfolio decision, kept with the private
   settings, not a library default someone inherits without noticing.
+- **Quantity and price are carried, not used.** `quantity`, `price` and
+  `price_currency` are allowed on a holding so an import can record them; the check
+  reads only `value`.
 - **Look-through by default.** A cap that counted only direct shares would pass a
   portfolio whose funds quietly add to the same company or sector.
 - **Two remedies, no choice.** Diluting with new cash avoids tax and costs but can take

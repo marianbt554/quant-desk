@@ -159,6 +159,11 @@ uv run quantdesk etf-overfit # PBO and CPCV over the ETF study's trials
 concentration-cap report for a portfolio file (see [docs/concentration.md](docs/concentration.md)). It only
 reports; real holdings and cap settings are kept outside this repository.
 
+`quantdesk import-tr STATEMENT.pdf portfolio.json caps.json` updates that portfolio file
+from a Trade Republic depot statement on the owner's own computer, then reruns the
+report. It keeps only an allowlist of fields, refuses output that looks personal, and
+fails on any layout it does not know (see [docs/importing.md](docs/importing.md)).
+
 `quantdesk brake-run` and `quantdesk donchian-run` are each study's single locked run on
 real data; they refuse to run a second time.
 
@@ -188,6 +193,8 @@ src/quantdesk/
               month-end simulator with German fund tax for the ETF study
   pm/         concentration caps per company, fund and sector, looking through
               funds; breach report, ways back under the cap, buy check
+  imports/    local import of a broker statement into the holdings file, with a
+              privacy check on the output
   lab/        metrics, deflated Sharpe, block bootstrap, crash replays, trial log,
               dev/holdout split and lock, CPCV and PBO, report writer
 native/       optional Rust kernels (PyO3 + maturin): core/ is pure Rust with its own

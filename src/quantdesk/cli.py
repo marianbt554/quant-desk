@@ -655,6 +655,118 @@ def cmd_caps(args: argparse.Namespace) -> int:
     return 0
 
 
+def _statement_pdf(path: Path) -> Path:
+    """The PDF itself, or the only PDF in a folder (an inbox). Never picks one of many."""
+    if path.is_dir():
+        pdfs = sorted(p for p in path.iterdir() if p.is_file() and p.suffix.lower() == ".pdf")
+        if len(pdfs) != 1:
+            raise ValueError(
+                f"the folder must hold exactly one PDF statement, it holds {len(pdfs)}"
+            )
+        return pdfs[0]
+    if not path.is_file():
+        raise ValueError(f"no such file or folder: {path}")
+    return path
+
+
+def cmd_import_tr(args: argparse.Namespace) -> int:
+    """Update the holdings file from a Trade Republic depot statement, then rerun caps."""
+    import os
+    from decimal import Decimal, InvalidOperation
+
+    from quantdesk.imports.holdings import UnknownHoldingsError, merge
+    from quantdesk.imports.privacy import PrivacyError, check_output
+    from quantdesk.imports.trade_republic import (
+        LayoutError,
+        extract_pages,
+        parse_statement,
+        probe,
+    )
+    from quantdesk.pm.concentration import portfolio_from_dict
+
+    err = sys.stderr.write
+    try:
+        pages = extract_pages(_statement_pdf(Path(args.statement)))
+    except (ValueError, OSError, RuntimeError) as e:
+        err(f"import-tr: {e}\n")
+        return 2
+    except Exception as e:  # pypdf raises its own errors on a damaged file
+        err(f"import-tr: could not read the PDF ({type(e).__name__})\n")
+        return 2
+    if args.probe:
+        sys.stdout.write(probe(pages))
+        return 0
+    if args.portfolio is None or args.caps is None:
+        err("import-tr: give the holdings file and the caps file (or use --probe)\n")
+        return 2
+    try:
+        statement = parse_statement(pages)
+    except LayoutError as e:
+        err(
+            f"import-tr: the statement's layout is not the one this importer knows: {e}.\n"
+            "Nothing was written. `--probe` prints a shape-only sketch of the statement "
+            "(no names or numbers) that can be shared to update the parser.\n"
+        )
+        return 2
+
+    out_path = Path(args.portfolio)
+    base_path = out_path
+    if not out_path.exists():
+        base_path = out_path.with_name("portfolio.template.json")
+        if not base_path.exists():
+            err(f"import-tr: neither {out_path} nor {base_path} exists\n")
+            return 2
+    try:
+        cash = None if args.cash is None else Decimal(args.cash.replace(",", "."))
+    except InvalidOperation:
+        err(f"import-tr: --cash is not a number: {args.cash!r}\n")
+        return 2
+    try:
+        base = json.loads(base_path.read_text(encoding="utf-8"))
+        result = merge(statement, base, cash)
+        portfolio_from_dict(json.loads(json.dumps(result.portfolio)))  # valid for caps
+        check_output(result.portfolio, statement.personal_tokens)
+    except UnknownHoldingsError as e:
+        err(
+            f"import-tr: {e}. Add them to {base_path.name} with their kind (company or "
+            "fund) and sector, then run the import again. Nothing was written.\n"
+            f"{e.snippet()}\n"
+        )
+        return 3
+    except PrivacyError as e:
+        err(f"import-tr: privacy check failed at {e}\n")
+        return 4
+    except (ValueError, KeyError, TypeError, AttributeError) as e:
+        err(f"import-tr: {e}. Nothing was written.\n")
+        return 2
+
+    say = sys.stdout.write
+    say(
+        f"Statement of {statement.as_of.isoformat()}: {len(statement.positions)} positions, "
+        f"{statement.total:,.2f} EUR, matching the statement's own totals.\n"
+        f"Updated {result.updated}, added {result.added_crypto} crypto.\n"
+    )
+    if result.not_on_statement:
+        say(
+            "Not on this statement, kept as they were (sold, or held elsewhere?): "
+            + ", ".join(result.not_on_statement)
+            + "\n"
+        )
+    if result.cash_kept:
+        say("Cash: kept from the holdings file (pass --cash to set it).\n")
+    if args.dry_run:
+        say("Dry run: nothing was written.\n")
+        return 0
+    tmp = out_path.with_name(out_path.name + ".tmp")
+    tmp.write_text(json.dumps(result.portfolio, indent=2, ensure_ascii=False) + "\n", "utf-8")
+    os.replace(tmp, out_path)
+    say(f"Wrote {out_path}.\n\n")
+    caps_args = argparse.Namespace(
+        portfolio=str(out_path), caps=args.caps, monthly=args.monthly, via=None
+    )
+    return cmd_caps(caps_args)
+
+
 def _positive_float(text: str) -> float:
     try:
         v = float(text)
@@ -729,6 +841,30 @@ def main(argv: list[str] | None = None) -> int:
         "needed that way, counting what the fund holds of each breach",
     )
     cp.set_defaults(func=cmd_caps)
+    it = sub.add_parser(
+        "import-tr",
+        help="update the holdings file from a Trade Republic depot statement PDF, "
+        "then print the caps report (runs locally; needs the `pdf` extra)",
+    )
+    it.add_argument("statement", help="the statement PDF, or a folder holding exactly one")
+    it.add_argument(
+        "portfolio",
+        nargs="?",
+        help="holdings JSON to update (if missing, portfolio.template.json next to it is "
+        "the starting point)",
+    )
+    it.add_argument("caps", nargs="?", help="cap settings JSON, for the report afterwards")
+    it.add_argument("--cash", default=None, help="cash in EUR; without it the file's is kept")
+    it.add_argument(
+        "--monthly", type=_positive_float, default=None, help="monthly contribution (> 0)"
+    )
+    it.add_argument("--dry-run", action="store_true", help="check everything, write nothing")
+    it.add_argument(
+        "--probe",
+        action="store_true",
+        help="print a shape-only sketch of the statement (no names or numbers) and stop",
+    )
+    it.set_defaults(func=cmd_import_tr)
     sg = sub.add_parser("signal", help="latest targets of the primary rule")
     sg.add_argument("--end", required=True, help="last complete month, YYYY-MM")
     sg.set_defaults(func=cmd_signal)

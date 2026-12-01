@@ -16,3 +16,8 @@ repos:
         entry: uv run ruff format
         language: system
         types: [python]
+      - id: no-statements
+        name: no broker statements or PDFs
+        language: fail
+        entry: broker statements and PDFs never go in this repository (docs/importing.md)
+        files: '(?i)(\.pdf$|(^|/)(inbox|statements)/)'

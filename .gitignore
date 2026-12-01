@@ -26,3 +26,9 @@ data/cache/
 portfolio/
 ledger/
 *.private.*
+
+# Broker statements and any PDF: never committed (docs/importing.md)
+*.pdf
+*.PDF
+inbox/
+statements/
