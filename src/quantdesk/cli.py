@@ -635,6 +635,21 @@ def cmd_donchian_run(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_caps(args: argparse.Namespace) -> int:
+    """Print the concentration-cap report. Reads two local JSON files, writes nothing."""
+    from quantdesk.pm.concentration import (
+        assess,
+        format_report,
+        policy_from_dict,
+        portfolio_from_dict,
+    )
+
+    portfolio = portfolio_from_dict(json.loads(Path(args.portfolio).read_text()))
+    policy = policy_from_dict(json.loads(Path(args.caps).read_text()))
+    sys.stdout.write(format_report(assess(portfolio, policy), args.monthly))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="quantdesk", description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -686,6 +701,11 @@ def main(argv: list[str] | None = None) -> int:
         help="use Bitstamp data that differs from the recorded fingerprint, and report it",
     )
     dr.set_defaults(func=cmd_donchian_run)
+    cp = sub.add_parser("caps", help="concentration-cap report for a portfolio file (reports only)")
+    cp.add_argument("portfolio", help="portfolio JSON: holdings, cash, fund look-through")
+    cp.add_argument("caps", help="cap settings JSON")
+    cp.add_argument("--monthly", type=float, default=None, help="monthly contribution")
+    cp.set_defaults(func=cmd_caps)
     sg = sub.add_parser("signal", help="latest targets of the primary rule")
     sg.add_argument("--end", required=True, help="last complete month, YYYY-MM")
     sg.set_defaults(func=cmd_signal)
