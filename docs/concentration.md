@@ -83,7 +83,8 @@ the report.
 
 Portfolio (values in the base currency, at market value). Allowed keys: `cash`,
 `holdings`, `look_through`, `aliases`, `as_of`, `base_currency`; per holding `symbol`,
-`kind`, `value`, `sector`, `name`; per fund `companies`, `sectors`, `source`, `as_of`.
+`kind`, `value`, `sector`, `name`, and for live valuation `shares`, `ticker`,
+`cost_basis` (see below); per fund `companies`, `sectors`, `source`, `as_of`.
 
 ```json
 {
@@ -172,6 +173,56 @@ report prints an upper bound, its direct value plus each such fund's value times
 fund's `unlisted_max`, and its status at the bound. The share in the main table stays
 the counted one; the bound shows how far the unseen part could move it.
 
+## Holdings by share count, valued at the latest prices
+
+Instead of a `value` per holding, the file can give the **number of shares** and let the
+desk price it. Each holding then has `shares`, optionally a `ticker` to choose the
+listing, and optionally `cost_basis`:
+
+```json
+{
+  "base_currency": "EUR",
+  "cash": 250,
+  "holdings": [
+    {"symbol": "WIDE", "kind": "fund", "shares": 41.5, "ticker": "WIDE.DE"},
+    {"symbol": "ZORB", "name": "Zorb", "kind": "company",
+     "sector": "Information Technology", "shares": 3, "cost_basis": 1150}
+  ]
+}
+```
+
+- `quantdesk value holdings.json` prints each position's price, currency, EUR value,
+  weight and (where `cost_basis` is given) unrealised gain. `--out FILE` also writes a
+  copy with `value` and `as_of` filled in; it refuses to overwrite the file you keep by
+  hand.
+- `quantdesk caps holdings.json caps.json` values the holdings the same way whenever any
+  holding gives `shares`, then runs the cap report on those values. `--no-live` uses
+  the `value`s already in the file instead and says at the top of the report how old
+  they are (from the file's `as_of`); a holding with `shares` but no `value` is then an
+  error, so a report is never built on a missing number. `--live` forces repricing
+  for a file without share counts.
+
+Prices come from Yahoo Finance's public chart endpoint, FX from the ECB's daily euro
+reference rates. Neither needs a key. A minor-unit quote (London pence, `GBp`) is
+converted to its currency first.
+
+The cap check prices only **pinned** tickers. `quantdesk value` can also look up a
+holding without one, but only when its `symbol` is a valid ISIN and Yahoo returns
+exactly one listing of the expected type (an equity for a company, an ETF or fund for a
+fund); otherwise it stops and lists the candidates, so you pin one. A ticker-like symbol
+is never searched: Yahoo's search is fuzzy and could price a different company.
+
+A holding may still give `value` instead of `shares` (a coin, anything without a quote);
+it is used as entered, dated by the file's `as_of`, and flagged once that is older than
+`--max-age-days`. The `--out` file is dated by its oldest price, not by the day it was
+written. `cost_basis` is the total paid for the position in
+EUR, fees included. Values and caps do not need it; the tax model will.
+
+If any one position cannot be priced, nothing is valued and no cap report is printed
+(exit code 3): with one position missing, every other weight is wrong too. A price or an
+ECB rate older than `--max-age-days` (default 5, which covers weekends and most
+holidays) is used and flagged.
+
 ## Why it is built this way
 
 - **No default caps.** The numbers are a portfolio decision, kept with the private
@@ -193,6 +244,25 @@ the counted one; the bound shows how far the unseen part could move it.
   undocumented and change without notice.
 - **Layouts are data, not code.** Each issuer's markers live in the funds file, so a new
   issuer is a new entry, and this repository names no fund that anyone holds.
+- **Share counts in the file, prices fetched.** What a person knows for certain is how
+  many shares they hold; a value is out of date the day after it is written. Keeping
+  shares and fetching prices means the file changes only when a trade happens.
+- **Free sources behind an interface.** Yahoo's endpoint is unofficial and can break or
+  rate-limit; the ECB's rates are official but daily. Both sit behind small protocols,
+  so a broker feed (IBKR, once that account exists) replaces them in one place, and the
+  tests run fully offline against fakes.
+- **Said plainly: Yahoo is a stopgap.** Yahoo's terms do not cover automated access, and
+  the endpoint answers many non-browser user agents with 429, so the code sends a plain
+  `Mozilla/5.0`. That is acceptable for one person's handful of requests a day and not
+  for anything more; the broker's market data replaces it when that account exists.
+- **Live by default, never silently stale.** After an import the file holds both share
+  counts and the statement's values. Reading those values without saying so would show
+  old prices as today's, so a file with share counts is repriced unless `--no-live` is
+  given, and then the report opens with the values' date and age.
+- **No guessed listings.** A share count priced on the wrong security is worse than no
+  price, so only a pinned ticker or an unambiguous ISIN match is used.
+- **All or nothing.** A partial valuation looks plausible and is wrong everywhere, so a
+  single missing price stops the run rather than dropping the position.
 - **Stop rather than guess.** Every check that could catch a misread (stated totals,
   sector sum, unknown names) fails loudly; the importer for the private holdings
   follows the same rule.

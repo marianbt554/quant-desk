@@ -89,6 +89,11 @@ def isin_check_digit_ok(isin: str) -> bool:
     return (10 - total % 10) % 10 == int(isin[-1])
 
 
+def is_valid_isin(key: str) -> bool:
+    """True for a string shaped like an ISIN whose check digit is right."""
+    return bool(_ISIN_SHAPE.match(key)) and isin_check_digit_ok(key)
+
+
 def normalise_key(key: str) -> str:
     """Trim and upper-case an identifier; reject an ISIN with a wrong check digit."""
     k = key.strip().upper()
@@ -724,7 +729,9 @@ def format_report(report: CapReport, monthly_contribution: float | None = None) 
 # --- JSON input ----------------------------------------------------------------------
 
 _PORTFOLIO_KEYS = {"cash", "holdings", "look_through", "aliases", "as_of", "base_currency"}
-_HOLDING_KEYS = {"symbol", "kind", "value", "sector", "name"}
+# `shares`, `ticker` and `cost_basis` belong to the live valuation (`pm.valuation`); the
+# cap check reads only `value`, which that valuation fills in from today's prices.
+_HOLDING_KEYS = {"symbol", "kind", "value", "sector", "name", "shares", "ticker", "cost_basis"}
 _LOOK_THROUGH_KEYS = {"companies", "sectors", "source", "as_of", "unlisted_max"}
 _POLICY_KEYS = {
     "max_company",
@@ -755,9 +762,22 @@ def _number(v: object, what: str) -> float:
 
 def _holding(d: object) -> Holding:
     obj = _object(d, "holding", _HOLDING_KEYS)
+    if "value" not in obj and "shares" in obj:
+        raise ValueError(
+            f"{obj.get('symbol')}: has shares but no value; price it first "
+            "(`quantdesk caps --live` or `quantdesk value`)"
+        )
     for k in ("symbol", "kind", "value"):
         if k not in obj:
             raise ValueError(f"holding is missing {k!r}")
+    symbol = obj["symbol"]
+    for k in ("shares", "cost_basis"):
+        if k in obj:
+            x = _number(obj[k], f"{symbol} {k}")
+            if not (math.isfinite(x) and x >= 0):
+                raise ValueError(f"{symbol}: {k} must be finite and non-negative")
+    if "ticker" in obj and (not isinstance(obj["ticker"], str) or not obj["ticker"].strip()):
+        raise ValueError(f"{symbol}: ticker must be a non-empty string")
     sector = obj.get("sector")
     kind = str(obj["kind"])
     if kind not in ("company", "fund", "other"):
