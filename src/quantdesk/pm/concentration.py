@@ -675,7 +675,9 @@ def format_report(report: CapReport, monthly_contribution: float | None = None) 
 # --- JSON input ----------------------------------------------------------------------
 
 _PORTFOLIO_KEYS = {"cash", "holdings", "look_through", "aliases", "as_of", "base_currency"}
-_HOLDING_KEYS = {"symbol", "kind", "value", "sector", "name"}
+# `shares`, `ticker` and `cost_basis` belong to the live valuation (`pm.valuation`); the
+# cap check reads only `value`, which that valuation fills in from today's prices.
+_HOLDING_KEYS = {"symbol", "kind", "value", "sector", "name", "shares", "ticker", "cost_basis"}
 _LOOK_THROUGH_KEYS = {"companies", "sectors", "source", "as_of"}
 _POLICY_KEYS = {
     "max_company",
@@ -706,6 +708,11 @@ def _number(v: object, what: str) -> float:
 
 def _holding(d: object) -> Holding:
     obj = _object(d, "holding", _HOLDING_KEYS)
+    if "value" not in obj and "shares" in obj:
+        raise ValueError(
+            f"{obj.get('symbol')}: has shares but no value; price it first "
+            "(`quantdesk caps --live` or `quantdesk value`)"
+        )
     for k in ("symbol", "kind", "value"):
         if k not in obj:
             raise ValueError(f"holding is missing {k!r}")

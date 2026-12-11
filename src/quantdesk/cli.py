@@ -656,6 +656,53 @@ def _look_through_footer(raw: dict[str, Any], today: str) -> str:
     return "\nLook-through used:\n" + "\n".join(lines) + "\n"
 
 
+def _price_live(raw: Any, max_age_days: int) -> tuple[dict[str, Any], str]:
+    """Value the holdings at the latest prices: the priced file and the valuation table."""
+    from datetime import UTC, datetime
+
+    from quantdesk.pm import valuation
+
+    if not isinstance(raw, dict):
+        raise ValueError("the portfolio file must be a JSON object")
+    prices, fx = valuation.default_sources()
+    v = valuation.value_holdings(raw, prices, fx, datetime.now(UTC), max_age_days)
+    return valuation.priced_portfolio(raw, v), valuation.format_valuation(v)
+
+
+def cmd_value(args: argparse.Namespace) -> int:
+    """Print the holdings at the latest prices in EUR; optionally write the priced file."""
+    from quantdesk.pm.valuation import PricingError
+
+    out = None if args.out is None else Path(args.out)
+    if out is not None and out.resolve() == Path(args.portfolio).resolve():
+        sys.stderr.write("value: --out must not be the holdings file you keep by hand\n")
+        return 2
+    try:
+        raw = json.loads(Path(args.portfolio).read_text(encoding="utf-8"))
+        priced, table = _price_live(raw, args.max_age_days)
+    except PricingError as e:
+        sys.stderr.write(f"value: could not price the portfolio, nothing written: {e}\n")
+        return 3
+    except (ValueError, KeyError, TypeError, AttributeError) as e:
+        sys.stderr.write(f"value: invalid input: {e}\n")
+        return 2
+    sys.stdout.write(table)
+    if out is not None:
+        out.write_text(json.dumps(priced, indent=2) + "\n", encoding="utf-8")
+        sys.stdout.write(f"Wrote {out}\n")
+    return 0
+
+
+def _non_negative_int(text: str) -> int:
+    try:
+        v = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a whole number: {text!r}") from None
+    if v < 0:
+        raise argparse.ArgumentTypeError("must be 0 or more")
+    return v
+
+
 def cmd_caps(args: argparse.Namespace) -> int:
     """Print the concentration-cap report. Reads local JSON files, writes nothing."""
     from datetime import date
@@ -666,6 +713,7 @@ def cmd_caps(args: argparse.Namespace) -> int:
         policy_from_dict,
         portfolio_from_dict,
     )
+    from quantdesk.pm.valuation import PricingError
 
     try:
         raw = json.loads(Path(args.portfolio).read_text(encoding="utf-8"))
@@ -676,9 +724,15 @@ def cmd_caps(args: argparse.Namespace) -> int:
             # Entries from the look-through file replace the portfolio's own for the same
             # fund, so the importer's file and the fetched breakdowns stay separate.
             raw = {**raw, "look_through": {**raw.get("look_through", {}), **extra}}
+        if args.live:
+            raw, priced = _price_live(raw, args.max_age_days)
+            sys.stdout.write(priced + "\n")
         portfolio = portfolio_from_dict(raw)
         policy = policy_from_dict(json.loads(Path(args.caps).read_text(encoding="utf-8")))
         report = assess(portfolio, policy, via=args.via)
+    except PricingError as e:
+        sys.stderr.write(f"caps: could not price the portfolio, so no report: {e}\n")
+        return 3
     except (ValueError, KeyError, TypeError, AttributeError) as e:
         sys.stderr.write(f"caps: invalid input: {e}\n")
         return 2
@@ -798,7 +852,30 @@ def main(argv: list[str] | None = None) -> int:
         "portfolio file's entries for the same funds",
     )
     cp.add_argument("--today", default=None, help=argparse.SUPPRESS)
+    cp.add_argument(
+        "--live",
+        action="store_true",
+        help="value holdings that give shares at the latest prices (Yahoo, ECB FX) first",
+    )
+    cp.add_argument(
+        "--max-age-days",
+        type=_non_negative_int,
+        default=5,
+        help="flag prices and FX rates older than this many days (default 5)",
+    )
     cp.set_defaults(func=cmd_caps)
+    va = sub.add_parser(
+        "value", help="value a holdings file from share counts at the latest prices, in EUR"
+    )
+    va.add_argument("portfolio", help="holdings JSON with shares per position, and cash")
+    va.add_argument("--out", default=None, help="also write the file with values filled in")
+    va.add_argument(
+        "--max-age-days",
+        type=_non_negative_int,
+        default=5,
+        help="flag prices and FX rates older than this many days (default 5)",
+    )
+    va.set_defaults(func=cmd_value)
     lt = sub.add_parser(
         "lookthrough", help="read funds' fact sheets into a look-through file (reports only)"
     )

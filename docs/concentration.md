@@ -83,7 +83,8 @@ the report.
 
 Portfolio (values in the base currency, at market value). Allowed keys: `cash`,
 `holdings`, `look_through`, `aliases`, `as_of`, `base_currency`; per holding `symbol`,
-`kind`, `value`, `sector`, `name`; per fund `companies`, `sectors`, `source`, `as_of`.
+`kind`, `value`, `sector`, `name`, and for live valuation `shares`, `ticker`,
+`cost_basis` (see below); per fund `companies`, `sectors`, `source`, `as_of`.
 
 ```json
 {
@@ -165,6 +166,48 @@ hold directly but that is not in the fund's top list is not added. Its exposure 
 understated by its weight in the fund (below the smallest listed weight) times the
 fund's share of the portfolio. For a broad index fund that is a fraction of a point.
 
+## Holdings by share count, valued at the latest prices
+
+Instead of a `value` per holding, the file can give the **number of shares** and let the
+desk price it. Each holding then has `shares`, optionally a `ticker` to choose the
+listing, and optionally `cost_basis`:
+
+```json
+{
+  "base_currency": "EUR",
+  "cash": 250,
+  "holdings": [
+    {"symbol": "WIDE", "kind": "fund", "shares": 41.5, "ticker": "WIDE.DE"},
+    {"symbol": "ZORB", "name": "Zorb", "kind": "company",
+     "sector": "Information Technology", "shares": 3, "cost_basis": 1150}
+  ]
+}
+```
+
+- `quantdesk value holdings.json` prints each position's price, currency, EUR value,
+  weight and (where `cost_basis` is given) unrealised gain. `--out FILE` also writes a
+  copy with `value` and `as_of` filled in; it refuses to overwrite the file you keep by
+  hand.
+- `quantdesk caps holdings.json caps.json --live` values the holdings the same way and
+  then runs the cap report on those values. Without `--live`, a holding with `shares`
+  but no `value` is an error, so a report is never built on a missing number.
+
+Prices come from Yahoo Finance's public chart endpoint, FX from the ECB's daily euro
+reference rates. Neither needs a key. A minor-unit quote (London pence, `GBp`) is
+converted to its currency first. A holding without `ticker` is looked up by its
+`symbol` (an ISIN works) and priced on the first listing Yahoo returns; the report
+names that listing. Pin `ticker` when the listing matters, such as an ETF listed in
+both EUR and USD.
+
+A holding may still give `value` instead of `shares` (a coin, anything without a quote);
+it is used as entered and marked so. `cost_basis` is the total paid for the position in
+EUR, fees included. Values and caps do not need it; the tax model will.
+
+If any one position cannot be priced, nothing is valued and no cap report is printed
+(exit code 3): with one position missing, every other weight is wrong too. A price or an
+ECB rate older than `--max-age-days` (default 5, which covers weekends and most
+holidays) is used and flagged.
+
 ## Why it is built this way
 
 - **No default caps.** The numbers are a portfolio decision, kept with the private
@@ -185,6 +228,15 @@ fund's share of the portfolio. For a broad index fund that is a fraction of a po
   without notice.
 - **Layouts are data, not code.** Each issuer's markers live in the funds file, so a new
   issuer is a new entry, and this repository names no fund that anyone holds.
+- **Share counts in the file, prices fetched.** What a person knows for certain is how
+  many shares they hold; a value is out of date the day after it is written. Keeping
+  shares and fetching prices means the file changes only when a trade happens.
+- **Free sources behind an interface.** Yahoo's endpoint is unofficial and can break or
+  rate-limit; the ECB's rates are official but daily. Both sit behind small protocols,
+  so a broker feed (IBKR, once that account exists) replaces them in one place, and the
+  tests run fully offline against fakes.
+- **All or nothing.** A partial valuation looks plausible and is wrong everywhere, so a
+  single missing price stops the run rather than dropping the position.
 - **Stop rather than guess.** Every check that could catch a misread (stated totals,
   sector sum, unknown names) fails loudly; the importer for the private holdings
   follows the same rule.

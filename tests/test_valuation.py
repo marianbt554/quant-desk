@@ -1,0 +1,348 @@
+"""Live valuation from share counts. Offline: every price and rate is a fake.
+
+Tickers, ISINs and prices are invented, apart from the public format of the Yahoo and
+ECB answers, which the parsers are tested against.
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from quantdesk import cli
+from quantdesk.pm import valuation
+from quantdesk.pm.concentration import portfolio_from_dict
+from quantdesk.pm.valuation import (
+    EcbRates,
+    PricingError,
+    Quote,
+    YahooPrices,
+    format_valuation,
+    parse_ecb_xml,
+    parse_yahoo_chart,
+    priced_portfolio,
+    value_holdings,
+)
+
+NOW = datetime(2026, 12, 11, 15, 0, tzinfo=UTC)
+FUND_ISIN = "QQ00000000F8"  # invented, valid check digit
+USD_ISIN = "QZ00000000U8"  # invented, valid check digit
+
+
+class FakePrices:
+    def __init__(
+        self,
+        quotes: dict[str, tuple[float, str]],
+        listings: dict[str, list[str]],
+        age_days: int = 0,
+    ) -> None:
+        self.quotes = quotes
+        self.listings = listings
+        self.age = timedelta(days=age_days)
+        self.asked: list[str] = []
+
+    def quote(self, ticker: str) -> Quote:
+        self.asked.append(ticker)
+        if ticker not in self.quotes:
+            raise PricingError(f"{ticker}: unknown")
+        price, ccy = self.quotes[ticker]
+        return Quote(ticker, price, ccy, NOW - self.age, "fake")
+
+    def find(self, isin: str) -> list[str]:
+        return self.listings.get(isin, [])
+
+
+class FakeFx:
+    def __init__(self, rates: dict[str, float], day: date = date(2026, 12, 11)) -> None:
+        self.rates, self.day = rates, day
+
+    def eur_rates(self) -> tuple[date, dict[str, float]]:
+        return self.day, self.rates
+
+
+PRICES = FakePrices(
+    {"FUND.DE": (100.0, "EUR"), "ZORB": (220.0, "USD"), "PENS.L": (500.0, "GBp")},
+    {FUND_ISIN: ["FUND.DE", "FUND.L"], USD_ISIN: ["ZORB"]},
+)
+FX = FakeFx({"USD": 1.10, "GBP": 0.80})
+
+
+def book(*holdings: dict[str, Any], cash: float = 1000) -> dict[str, Any]:
+    return {"base_currency": "EUR", "cash": cash, "holdings": list(holdings)}
+
+
+def test_values_shares_in_eur_with_fx() -> None:
+    raw = book(
+        {"symbol": FUND_ISIN, "kind": "fund", "shares": 30, "ticker": "FUND.DE"},
+        {
+            "symbol": USD_ISIN,
+            "kind": "company",
+            "sector": "Information Technology",
+            "shares": 11,
+            "ticker": "ZORB",
+        },
+    )
+    v = value_holdings(raw, PRICES, FX, NOW)
+    fund, zorb = v.rows
+    assert fund.value == 3000.0 and fund.currency == "EUR" and fund.eur_per_unit == 1.0
+    assert zorb.value == pytest.approx(round(11 * 220 / 1.10, 2))  # 2200.00
+    assert v.total == pytest.approx(1000 + 3000 + 2200)
+    assert v.fx_date == date(2026, 12, 11)
+
+
+def test_minor_currency_units_are_converted() -> None:
+    raw = book(
+        {
+            "symbol": "PENS",
+            "kind": "company",
+            "sector": "Financials",
+            "shares": 10,
+            "ticker": "PENS.L",
+        }
+    )
+    (row,) = value_holdings(raw, PRICES, FX, NOW).rows
+    assert row.currency == "GBP" and row.price == 5.0
+    assert row.value == pytest.approx(10 * 5.0 / 0.80)
+
+
+def test_isin_without_ticker_uses_first_listing_and_says_so() -> None:
+    raw = book({"symbol": FUND_ISIN, "kind": "fund", "shares": 2})
+    v = value_holdings(raw, PRICES, FX, NOW)
+    assert v.rows[0].ticker == "FUND.DE" and v.rows[0].ticker_found
+    assert any("first listing found" in n for n in v.notes)
+
+
+def test_unknown_isin_stops_everything() -> None:
+    raw = book({"symbol": "DE0005140008", "kind": "company", "shares": 1})
+    with pytest.raises(PricingError, match="no listing found"):
+        value_holdings(raw, PRICES, FX, NOW)
+
+
+def test_missing_quote_or_rate_values_nothing() -> None:
+    with pytest.raises(PricingError):
+        value_holdings(
+            book({"symbol": "X", "kind": "company", "shares": 1, "ticker": "NOPE"}), PRICES, FX, NOW
+        )
+    chf = FakePrices({"SWISS": (10.0, "CHF")}, {})
+    with pytest.raises(PricingError, match="CHF"):
+        value_holdings(
+            book({"symbol": "S", "kind": "company", "shares": 1, "ticker": "SWISS"}), chf, FX, NOW
+        )
+
+
+def test_value_only_holding_is_kept_as_entered() -> None:
+    raw = book({"symbol": "COIN", "kind": "other", "sector": "Crypto", "value": 512.5})
+    v = value_holdings(raw, PRICES, FX, NOW)
+    assert v.rows[0].value == 512.5 and v.rows[0].price is None
+    assert any("as entered" in n for n in v.notes)
+    with pytest.raises(ValueError, match="either shares or value"):
+        value_holdings(book({"symbol": "COIN", "kind": "other"}), PRICES, FX, NOW)
+
+
+def test_stale_price_is_flagged_not_refused() -> None:
+    old = FakePrices({"FUND.DE": (100.0, "EUR")}, {}, age_days=9)
+    v = value_holdings(
+        book({"symbol": "F", "kind": "fund", "shares": 1, "ticker": "FUND.DE"}),
+        old,
+        FX,
+        NOW,
+        max_age_days=5,
+    )
+    assert v.rows[0].value == 100.0
+    assert any("9 days old" in n for n in v.notes)
+
+
+@pytest.mark.parametrize("bad", [-1, "abc", True, float("nan")])
+def test_bad_share_counts_are_rejected(bad: object) -> None:
+    with pytest.raises(ValueError):
+        value_holdings(
+            book({"symbol": "F", "kind": "fund", "shares": bad, "ticker": "FUND.DE"}),
+            PRICES,
+            FX,
+            NOW,
+        )
+
+
+def test_only_eur_files() -> None:
+    raw = {**book(), "base_currency": "USD"}
+    with pytest.raises(ValueError, match="EUR"):
+        value_holdings(raw, PRICES, FX, NOW)
+
+
+def test_cost_basis_is_optional_and_gives_gain() -> None:
+    raw = book(
+        {"symbol": "A", "kind": "fund", "shares": 10, "ticker": "FUND.DE", "cost_basis": 800},
+        {"symbol": "B", "kind": "fund", "shares": 1, "ticker": "FUND.DE"},
+    )
+    v = value_holdings(raw, PRICES, FX, NOW)
+    assert v.rows[0].gain == pytest.approx(200.0) and v.rows[1].gain is None
+    none_given = value_holdings(
+        book({"symbol": "B", "kind": "fund", "shares": 1, "ticker": "FUND.DE"}), PRICES, FX, NOW
+    )
+    assert any("tax model" in n for n in none_given.notes)
+    assert "+200.00" in format_valuation(v)
+
+
+def test_priced_file_feeds_the_cap_check_and_keeps_the_input() -> None:
+    raw = book(
+        {"symbol": FUND_ISIN, "kind": "fund", "shares": 30, "ticker": "FUND.DE"},
+        {
+            "symbol": USD_ISIN,
+            "kind": "company",
+            "sector": "Information Technology",
+            "shares": 11,
+            "ticker": "ZORB",
+            "cost_basis": 1500,
+        },
+    )
+    before = json.dumps(raw, sort_keys=True)
+    priced = priced_portfolio(raw, value_holdings(raw, PRICES, FX, NOW))
+    assert json.dumps(raw, sort_keys=True) == before  # input untouched
+    assert priced["as_of"] == "2026-12-11"
+    p = portfolio_from_dict(priced)
+    assert p.total == pytest.approx(6200.0)
+    with pytest.raises(ValueError, match="has shares but no value"):
+        portfolio_from_dict(raw)
+
+
+def test_parse_yahoo_chart() -> None:
+    data = {
+        "chart": {
+            "result": [
+                {
+                    "meta": {
+                        "currency": "USD",
+                        "symbol": "ZORB",
+                        "regularMarketPrice": 412.5,
+                        "regularMarketTime": 1797000000,
+                    }
+                }
+            ],
+            "error": None,
+        }
+    }
+    q = parse_yahoo_chart(data, "ZORB")
+    assert q.price == 412.5 and q.currency == "USD" and q.time.tzinfo is UTC
+    with pytest.raises(PricingError):
+        parse_yahoo_chart({"chart": {"result": None, "error": {"code": "Not Found"}}}, "X")
+    with pytest.raises(PricingError):
+        parse_yahoo_chart({"chart": {"result": [{"meta": {}}], "error": None}}, "X")
+
+
+def test_yahoo_source_builds_urls_and_reads_search() -> None:
+    seen: list[str] = []
+
+    def fetch(url: str) -> bytes:
+        seen.append(url)
+        if "search" in url:
+            return json.dumps({"quotes": [{"symbol": "FUND.L"}, {"symbol": "FUND.DE"}]}).encode()
+        return json.dumps(
+            {
+                "chart": {
+                    "result": [
+                        {
+                            "meta": {
+                                "currency": "EUR",
+                                "regularMarketPrice": 1,
+                                "regularMarketTime": 0,
+                            }
+                        }
+                    ]
+                }
+            }
+        ).encode()
+
+    y = YahooPrices(fetch)
+    assert y.find(FUND_ISIN) == ["FUND.L", "FUND.DE"]
+    y.quote("A B")
+    assert "A%20B" in seen[-1]
+
+    def broken(url: str) -> bytes:
+        raise OSError("offline")
+
+    with pytest.raises(PricingError, match="offline"):
+        YahooPrices(broken).quote("X")
+
+
+ECB_SAMPLE = """<?xml version="1.0" encoding="UTF-8"?>
+<gesmes:Envelope xmlns:gesmes="http://www.gesmes.org/xml/2002-08-01"
+ xmlns="http://www.ecb.int/vocabulary/2002-08-01/eurofxref">
+ <gesmes:subject>Reference rates</gesmes:subject>
+ <Cube><Cube time='2026-12-10'>
+  <Cube currency='USD' rate='1.0512'/><Cube currency='GBP' rate='0.8301'/>
+ </Cube></Cube></gesmes:Envelope>"""
+
+
+def test_parse_ecb_daily_file() -> None:
+    day, rates = parse_ecb_xml(ECB_SAMPLE)
+    assert day == date(2026, 12, 10) and rates == {"USD": 1.0512, "GBP": 0.8301}
+    with pytest.raises(PricingError):
+        parse_ecb_xml("<html>maintenance</html>")
+    calls: list[str] = []
+
+    def fetch(url: str) -> bytes:
+        calls.append(url)
+        return ECB_SAMPLE.encode()
+
+    ecb = EcbRates(fetch)
+    ecb.eur_rates()
+    ecb.eur_rates()
+    assert len(calls) == 1  # one download per run
+
+
+def _write(tmp: Path, name: str, obj: object) -> str:
+    p = tmp / name
+    p.write_text(json.dumps(obj))
+    return str(p)
+
+
+@pytest.fixture
+def fake_sources(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(valuation, "default_sources", lambda: (PRICES, FX))
+
+
+def test_cli_caps_live(tmp_path: Path, fake_sources: None, capsys: Any) -> None:
+    raw = book(
+        {
+            "symbol": USD_ISIN,
+            "kind": "company",
+            "sector": "Information Technology",
+            "shares": 11,
+            "ticker": "ZORB",
+        },
+        cash=800,
+    )
+    pf = _write(tmp_path, "p.json", raw)
+    caps = _write(tmp_path, "c.json", {"max_company": 0.5, "max_sector": 0.9})
+    assert cli.main(["caps", pf, caps]) == 2  # shares only: needs --live
+    assert "--live" in capsys.readouterr().err
+    assert cli.main(["caps", pf, caps, "--live"]) == 0
+    out = capsys.readouterr().out
+    assert "Valuation at" in out and "2,200.00" in out
+    assert "breach" in out.lower()  # 2200 / 3000 = 73% of the book in one company
+
+
+def test_cli_caps_live_pricing_failure_gives_no_report(
+    tmp_path: Path, fake_sources: None, capsys: Any
+) -> None:
+    pf = _write(
+        tmp_path, "p.json", book({"symbol": "X", "kind": "company", "shares": 1, "ticker": "NOPE"})
+    )
+    caps = _write(tmp_path, "c.json", {"max_company": 0.5, "max_sector": 0.9})
+    assert cli.main(["caps", pf, caps, "--live"]) == 3
+    captured = capsys.readouterr()
+    assert "no report" in captured.err and captured.out == ""
+
+
+def test_cli_value_writes_priced_copy_only(tmp_path: Path, fake_sources: None) -> None:
+    raw = book({"symbol": FUND_ISIN, "kind": "fund", "shares": 3, "ticker": "FUND.DE"})
+    pf = _write(tmp_path, "p.json", raw)
+    assert cli.main(["value", pf, "--out", pf]) == 2  # never overwrite the hand-kept file
+    out = tmp_path / "valued.json"
+    assert cli.main(["value", pf, "--out", str(out)]) == 0
+    assert json.loads(out.read_text())["holdings"][0]["value"] == 300.0
+    assert "value" not in json.loads(Path(pf).read_text())["holdings"][0]
