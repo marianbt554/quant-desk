@@ -139,10 +139,15 @@ class LookThrough:
     assumed to be spread thinly enough not to matter for a single-company cap.
     `sectors` should cover the whole fund; any shortfall is reported as unattributed.
     Negative lines (cash or derivatives on some fact sheets) are dropped with a note.
+
+    `unlisted_max`, when `companies` is only the top of the list, is the most any
+    unlisted company can weigh in the fund: the smallest listed weight. The report uses
+    it to give an upper bound for a company held directly that the fund does not list.
     """
 
     companies: Mapping[str, float] = field(default_factory=dict)
     sectors: Mapping[str, float] = field(default_factory=dict)
+    unlisted_max: float | None = None
 
 
 @dataclass(frozen=True)
@@ -270,6 +275,9 @@ class CapReport:
     unattributed_sector_value: float
     funds_without_look_through: tuple[str, ...]
     notes: tuple[str, ...] = ()
+    # Directly held companies that some fund may hold without listing them: the
+    # exposure if each such fund held the most an unlisted company can (`unlisted_max`).
+    upper_bounds: tuple[Exposure, ...] = ()
 
     @property
     def breaches(self) -> tuple[Exposure, ...]:
@@ -308,6 +316,10 @@ def validate(portfolio: Portfolio) -> None:
                 raise ValueError(
                     f"{fund} {label} weights sum above 1 by more than fact-sheet rounding"
                 )
+        if lt.unlisted_max is not None and not (
+            math.isfinite(lt.unlisted_max) and 0 <= lt.unlisted_max <= 1
+        ):
+            raise ValueError(f"{fund} unlisted_max must be in [0, 1]")
     if portfolio.total <= 0:
         raise ValueError("portfolio total must be positive")
 
@@ -359,6 +371,7 @@ def prepare(portfolio: Portfolio) -> tuple[Portfolio, list[str]]:
         normalise_key(fund): LookThrough(
             companies=_clean_weights(fund, "company", lt.companies, company_key, notes),
             sectors=_clean_weights(fund, "sector", lt.sectors, canonical_sector, notes),
+            unlisted_max=lt.unlisted_max,
         )
         for fund, lt in portfolio.look_through.items()
     }
@@ -516,6 +529,26 @@ def assess(portfolio: Portfolio, policy: CapPolicy, via: str | None = None) -> C
             if h.kind == "fund" and h.symbol not in portfolio.look_through
         )
     )
+    bounds = []
+    for name, direct in company_direct.items():
+        extra = sum(
+            h.value * lt.unlisted_max
+            for h in portfolio.holdings
+            if h.kind == "fund"
+            and (lt := portfolio.look_through.get(h.symbol)) is not None
+            and lt.unlisted_max is not None
+            and name not in lt.companies
+        )
+        if extra > _EPS:
+            value = company[name] + extra
+            cap = policy.company_cap(name)
+            share = value / total
+            bounds.append(
+                Exposure(
+                    "company", name, value, share, cap, direct, _status(share, cap, policy.warn_at)
+                )
+            )
+    bounds.sort(key=lambda e: (-e.share / e.cap, e.name))
     loose = policy.looser_overrides()
     if loose:
         notes.insert(0, "Overrides looser than the default cap: " + "; ".join(loose) + ".")
@@ -526,6 +559,7 @@ def assess(portfolio: Portfolio, policy: CapPolicy, via: str | None = None) -> C
         unattributed_sector_value=unattributed,
         funds_without_look_through=missing,
         notes=tuple(notes),
+        upper_bounds=tuple(bounds),
     )
 
 
@@ -665,6 +699,21 @@ def format_report(report: CapReport, monthly_contribution: float | None = None) 
             if not r.trim_reaches_cap:
                 text += ", which is not enough on its own: the rest is held through funds"
             lines.append(text + ".")
+    if report.upper_bounds:
+        lines += [
+            "",
+            "Upper bounds: these companies are held directly, and a fund lists only its "
+            "largest holdings without them, so it may hold some unseen. At most:",
+            "",
+            "| Name | Share | Up to | Cap | Status at the bound |",
+            "| --- | --- | --- | --- | --- |",
+        ]
+        seen = {(e.kind, e.name): e for e in report.exposures}
+        for b in report.upper_bounds:
+            e = seen[("company", b.name)]
+            lines.append(
+                f"| {b.name} | {e.share:.2%} | {b.share:.2%} | {b.cap:.2%} | {b.status.upper()} |"
+            )
     if report.funds_without_look_through:
         names = ", ".join(report.funds_without_look_through)
         lines += ["", f"No look-through data for: {names}. Company exposures are understated."]
@@ -683,7 +732,7 @@ _PORTFOLIO_KEYS = {"cash", "holdings", "look_through", "aliases", "as_of", "base
 # `shares`, `ticker` and `cost_basis` belong to the live valuation (`pm.valuation`); the
 # cap check reads only `value`, which that valuation fills in from today's prices.
 _HOLDING_KEYS = {"symbol", "kind", "value", "sector", "name", "shares", "ticker", "cost_basis"}
-_LOOK_THROUGH_KEYS = {"companies", "sectors", "source", "as_of"}
+_LOOK_THROUGH_KEYS = {"companies", "sectors", "source", "as_of", "unlisted_max"}
 _POLICY_KEYS = {
     "max_company",
     "max_sector",
@@ -769,9 +818,11 @@ def portfolio_from_dict(d: object) -> Portfolio:
     lt = {}
     for k, v in raw_lt.items():
         obj = _object(v, f"look_through {k}", _LOOK_THROUGH_KEYS)
+        unlisted = obj.get("unlisted_max")
         lt[str(k)] = LookThrough(
             _weights(obj.get("companies"), f"{k} companies"),
             _weights(obj.get("sectors"), f"{k} sectors"),
+            None if unlisted is None else _number(unlisted, f"{k} unlisted_max"),
         )
     portfolio = Portfolio(
         holdings=tuple(_holding(h) for h in raw_holdings),
