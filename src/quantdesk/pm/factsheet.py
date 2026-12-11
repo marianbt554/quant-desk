@@ -8,9 +8,10 @@ A fact sheet is the issuer's own monthly summary. It gives the largest holdings 
 full sector split, both rounded to 0.1%, with the date they are "as at". That is enough
 for the caps: a broad fund's smaller holdings are each far below a single-company cap,
 and the sector split covers the whole fund. What it misses is a company that the
-portfolio also holds directly but that is not among the fund's top holdings; its weight
-in the fund is left out, so that company's exposure is understated by up to the
-smallest listed weight times the fund's share of the portfolio. The report says so.
+portfolio also holds directly but that is not among the fund's top holdings. Its weight
+in the fund is unknown but at most the smallest listed weight, which is stored with the
+breakdown (`unlisted_max`); the cap report prints the resulting upper bound for every
+such company and its status at that bound.
 
 Nothing here is specific to one issuer. Each fund's entry in a funds file says where
 its fact sheet is, which text marks the holdings and sector tables (`Layout`), and
@@ -18,9 +19,10 @@ which identifier each listed holding name maps to. Supporting a new issuer means
 a fund entry, not code. Text extraction from PDF needs the optional `pypdf` package
 (`uv sync --extra factsheets`).
 
-The parser stops rather than guess: an unknown holding name, an unknown sector, a sector
-listed twice with two weights, weights that do not add up, or a missing date all raise
-`FactSheetError` naming what to fix.
+The parser stops rather than guess: an unknown holding name, an unknown sector, a line
+listed twice with two weights, a negative line, weights that do not add up, or a missing
+date all raise `FactSheetError` naming what to fix. A line repeated with the same weight
+(some extractions print a chart legend and its table) is read once.
 """
 
 from __future__ import annotations
@@ -80,6 +82,7 @@ class Breakdown:
     source: str
     companies: Mapping[str, float]
     sectors: Mapping[str, float]
+    unlisted_max: float
 
     def to_dict(self) -> dict[str, Any]:
         """The portfolio file's look-through entry for this fund."""
@@ -88,6 +91,7 @@ class Breakdown:
             "as_of": self.as_of.isoformat(),
             "companies": {k: round(v, 6) for k, v in self.companies.items()},
             "sectors": {k: round(v, 6) for k, v in self.sectors.items()},
+            "unlisted_max": round(self.unlisted_max, 6),
         }
 
 
@@ -102,18 +106,24 @@ def _table(lines: list[str], start: str, end: str, what: str) -> tuple[int, list
 
 
 def _rows(lines: list[str], what: str) -> list[tuple[str, float]]:
-    rows = []
+    """Label and weight per line. A label repeated with the same weight is one line
+    (a chart legend printed beside its table); with another weight it is an error."""
+    rows: dict[str, float] = {}
     for line in lines:
         m = _LINE.match(line.strip())
         if m is None:
             if line.strip():
                 raise FactSheetError(f"{what}: cannot read line {line.strip()!r}")
             continue
-        w = float(m["w"].replace(",", ".")) / 100
-        rows.append((m["name"].strip(), w))
+        name, w = m["name"].strip(), float(m["w"].replace(",", ".")) / 100
+        if w <= 0:
+            raise FactSheetError(f"{what}: {name!r} has weight {w:.2%}")
+        if name in rows and not math.isclose(rows[name], w, abs_tol=1e-12):
+            raise FactSheetError(f"{what}: {name!r} is listed twice with different weights")
+        rows[name] = w
     if not rows:
         raise FactSheetError(f"{what}: the table is empty")
-    return rows
+    return list(rows.items())
 
 
 def _parse_date(text: str) -> date:
@@ -147,8 +157,6 @@ def parse(text: str, layout: Layout, names: Mapping[str, str], source: str) -> B
         raise FactSheetError("no identifier for holding(s): " + "; ".join(repr(n) for n in unknown))
     companies: dict[str, float] = {}
     for name, w in holdings:
-        if w <= 0:
-            raise FactSheetError(f"holdings: {name!r} has weight {w:.2%}")
         key = normalise_key(names[name])
         companies[key] = companies.get(key, 0.0) + w
 
@@ -171,9 +179,9 @@ def parse(text: str, layout: Layout, names: Mapping[str, str], source: str) -> B
             sector = canonical_sector(layout.sector_names.get(label, label))
         except ValueError as e:
             raise FactSheetError(f"sectors: {e}") from None
-        if sector in sectors and not math.isclose(sectors[sector], w, abs_tol=1e-12):
-            raise FactSheetError(f"sectors: {sector} is listed twice with different weights")
-        sectors[sector] = w
+        # Two issuer labels can map to one GICS sector; they add up. Repeats of one
+        # label were already folded into one line above.
+        sectors[sector] = sectors.get(sector, 0.0) + w
     total = sum(sectors.values())
     if abs(total - 1) > _sum_tolerance(len(sectors)):
         raise FactSheetError(
@@ -183,7 +191,8 @@ def parse(text: str, layout: Layout, names: Mapping[str, str], source: str) -> B
     m = re.compile(layout.as_of).search("\n".join(lines[start:]))
     if m is None:
         raise FactSheetError("the as-of date was not found after the holdings table")
-    return Breakdown(_parse_date(m.group(1)), source, companies, sectors)
+    unlisted_max = min(w for _, w in holdings)
+    return Breakdown(_parse_date(m.group(1)), source, companies, sectors, unlisted_max)
 
 
 def pdf_text(data: bytes) -> str:
@@ -194,8 +203,13 @@ def pdf_text(data: bytes) -> str:
         raise FactSheetError(
             "reading a PDF needs pypdf: run `uv sync --extra factsheets`"
         ) from None
-    reader = PdfReader(io.BytesIO(data))
-    return "\n".join(page.extract_text() or "" for page in reader.pages)
+    from pypdf.errors import PyPdfError
+
+    try:
+        reader = PdfReader(io.BytesIO(data))
+        return "\n".join(page.extract_text() or "" for page in reader.pages)
+    except PyPdfError as e:
+        raise FactSheetError(f"not a readable PDF ({type(e).__name__})") from None
 
 
 def download(url: str, timeout: float = 30.0) -> bytes:
@@ -204,6 +218,8 @@ def download(url: str, timeout: float = 30.0) -> bytes:
         raise FactSheetError(f"only https:// sources are fetched, not {url!r}")
     req = urllib.request.Request(url, headers={"User-Agent": "quantdesk-factsheet/1"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
+        if not resp.geturl().startswith("https://"):
+            raise FactSheetError(f"{url} redirected away from https")
         data: bytes = resp.read(MAX_DOWNLOAD_BYTES + 1)
     if len(data) > MAX_DOWNLOAD_BYTES:
         raise FactSheetError(f"{url} is larger than {MAX_DOWNLOAD_BYTES:,} bytes")
