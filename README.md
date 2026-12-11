@@ -158,6 +158,8 @@ uv run quantdesk etf-overfit # PBO and CPCV over the ETF study's trials
 `quantdesk caps portfolio.json caps.json --monthly 400 [--via FUND]` prints the
 concentration-cap report for a portfolio file (see [docs/concentration.md](docs/concentration.md)). It only
 reports; real holdings and cap settings are kept outside this repository.
+`quantdesk lookthrough funds.json --out look_through.json` reads funds' published fact
+sheets into look-through data for it (`--look-through look_through.json`).
 
 `quantdesk brake-run` and `quantdesk donchian-run` are each study's single locked run on
 real data; they refuse to run a second time.

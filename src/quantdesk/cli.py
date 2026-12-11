@@ -635,8 +635,68 @@ def cmd_donchian_run(args: argparse.Namespace) -> int:
     return 0
 
 
+# A fact sheet is monthly: one missed refresh is a note, three are a warning on top.
+LOOK_THROUGH_OLD_DAYS = 45
+LOOK_THROUGH_STALE_DAYS = 100
+
+
+def _merge_look_through(raw: Any, extra: Any) -> dict[str, Any]:
+    """The portfolio JSON with the look-through file's entries in place of its own.
+
+    Keys are normalised first, so "abc" in one file replaces "ABC" in the other."""
+    from quantdesk.pm.concentration import normalise_key
+
+    if not isinstance(raw, dict) or not isinstance(extra, dict):
+        raise ValueError("the portfolio and look-through files must be JSON objects")
+    own = raw.get("look_through", {})
+    if not isinstance(own, dict):
+        raise ValueError("look_through must be an object")
+    merged = {normalise_key(str(k)): v for k, v in own.items()}
+    merged.update({normalise_key(str(k)): v for k, v in extra.items()})
+    return {**raw, "look_through": merged}
+
+
+def _look_through_ages(raw: dict[str, Any], today: Any) -> tuple[list[str], list[str]]:
+    """Warnings for the top of the report and a source line per fund, for the
+    look-through entries of the funds actually held. A future date is an error."""
+    from datetime import date
+
+    from quantdesk.pm.concentration import normalise_key
+
+    held = {
+        normalise_key(str(h.get("symbol", "")))
+        for h in raw.get("holdings", [])
+        if isinstance(h, dict) and h.get("kind") == "fund"
+    }
+    entries = {normalise_key(str(k)): v for k, v in raw.get("look_through", {}).items()}
+    warnings, sources = [], []
+    for fund in sorted(held & set(entries)):
+        entry = entries[fund] if isinstance(entries[fund], dict) else {}
+        source = entry.get("source", "no source given")
+        try:
+            as_of = date.fromisoformat(str(entry.get("as_of")))
+        except ValueError:
+            warnings.append(f"Look-through for {fund} has no date: refresh it.")
+            sources.append(f"- {fund}: no date; {source}")
+            continue
+        days = (today - as_of).days
+        if days < 0:
+            raise ValueError(f"look-through for {fund} is dated {as_of}, after today")
+        if days >= LOOK_THROUGH_STALE_DAYS:
+            warnings.append(
+                f"Look-through for {fund} is {days} days old: its fund exposures may be "
+                "out of date. Refresh it before relying on this report."
+            )
+        elif days >= LOOK_THROUGH_OLD_DAYS:
+            warnings.append(f"Look-through for {fund} is {days} days old: refresh it.")
+        sources.append(f"- {fund}: as of {as_of}, {days} days old; {source}")
+    return warnings, sources
+
+
 def cmd_caps(args: argparse.Namespace) -> int:
-    """Print the concentration-cap report. Reads two local JSON files, writes nothing."""
+    """Print the concentration-cap report. Reads local JSON files, writes nothing."""
+    from datetime import date
+
     from quantdesk.pm.concentration import (
         assess,
         format_report,
@@ -645,13 +705,63 @@ def cmd_caps(args: argparse.Namespace) -> int:
     )
 
     try:
-        portfolio = portfolio_from_dict(json.loads(Path(args.portfolio).read_text()))
-        policy = policy_from_dict(json.loads(Path(args.caps).read_text()))
+        raw = json.loads(Path(args.portfolio).read_text(encoding="utf-8"))
+        if args.look_through is not None:
+            extra = json.loads(Path(args.look_through).read_text(encoding="utf-8"))
+            raw = _merge_look_through(raw, extra)
+        today = date.fromisoformat(args.today) if args.today else date.today()
+        warnings, sources = _look_through_ages(raw, today)
+        portfolio = portfolio_from_dict(raw)
+        policy = policy_from_dict(json.loads(Path(args.caps).read_text(encoding="utf-8")))
         report = assess(portfolio, policy, via=args.via)
     except (ValueError, KeyError, TypeError, AttributeError) as e:
         sys.stderr.write(f"caps: invalid input: {e}\n")
         return 2
+    if warnings:
+        sys.stdout.write("".join(f"WARNING: {w}\n" for w in warnings) + "\n")
     sys.stdout.write(format_report(report, args.monthly))
+    if sources:
+        sys.stdout.write("\nLook-through used:\n" + "\n".join(sources) + "\n")
+    return 0
+
+
+def cmd_lookthrough(args: argparse.Namespace) -> int:
+    """Read each fund's fact sheet and write its look-through to a JSON file."""
+    from quantdesk.pm.concentration import normalise_key
+    from quantdesk.pm.factsheet import FactSheetError, download, funds_from_dict, parse, pdf_text
+
+    try:
+        funds = funds_from_dict(json.loads(Path(args.funds).read_text(encoding="utf-8")))
+        local = {}
+        for item in args.file:
+            key, sep, path = item.partition("=")
+            if not sep or not path:
+                raise ValueError(f"--file wants FUND=PATH, not {item!r}")
+            local[normalise_key(key)] = path
+        unknown = sorted(set(local) - {f.fund for f in funds})
+        if unknown:
+            raise ValueError(f"--file names fund(s) not in the funds file: {', '.join(unknown)}")
+    except (ValueError, OSError) as e:
+        sys.stderr.write(f"lookthrough: {e}\n")
+        return 2
+    out: dict[str, Any] = {}
+    for f in funds:
+        try:
+            path = local.get(f.fund)
+            data = Path(path).read_bytes() if path else download(f.url)
+            text = data.decode("utf-8") if data[:5] != b"%PDF-" else pdf_text(data)
+            b = parse(text, f.layout, f.names, f.url)
+        except (FactSheetError, OSError, UnicodeDecodeError) as e:
+            sys.stderr.write(f"lookthrough: {f.fund}: {e}. Nothing was written.\n")
+            return 3
+        out[f.fund] = b.to_dict()
+        sys.stdout.write(
+            f"{f.fund}: as of {b.as_of}, {len(b.companies)} holdings "
+            f"({sum(b.companies.values()):.1%} of the fund), {len(b.sectors)} sectors "
+            f"({sum(b.sectors.values()):.1%})\n"
+        )
+    Path(args.out).write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8")
+    sys.stdout.write(f"Wrote {args.out}\n")
     return 0
 
 
@@ -728,7 +838,27 @@ def main(argv: list[str] | None = None) -> int:
         help="a held fund with look-through that new money goes into; adds the new cash "
         "needed that way, counting what the fund holds of each breach",
     )
+    cp.add_argument(
+        "--look-through",
+        default=None,
+        help="JSON file of fund look-through entries (from `lookthrough`); replaces the "
+        "portfolio file's entries for the same funds",
+    )
+    cp.add_argument("--today", default=None, help=argparse.SUPPRESS)
     cp.set_defaults(func=cmd_caps)
+    lt = sub.add_parser(
+        "lookthrough", help="read funds' fact sheets into a look-through file (reports only)"
+    )
+    lt.add_argument("funds", help="funds JSON: per fund, fact-sheet URL, layout and names")
+    lt.add_argument("--out", required=True, help="look-through JSON to write")
+    lt.add_argument(
+        "--file",
+        action="append",
+        default=[],
+        metavar="FUND=PATH",
+        help="read this fund's fact sheet (PDF or text) from a local file instead",
+    )
+    lt.set_defaults(func=cmd_lookthrough)
     sg = sub.add_parser("signal", help="latest targets of the primary rule")
     sg.add_argument("--end", required=True, help="last complete month, YYYY-MM")
     sg.set_defaults(func=cmd_signal)
