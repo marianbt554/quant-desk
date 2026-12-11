@@ -656,7 +656,9 @@ def _look_through_footer(raw: dict[str, Any], today: str) -> str:
     return "\nLook-through used:\n" + "\n".join(lines) + "\n"
 
 
-def _price_live(raw: Any, max_age_days: int) -> tuple[dict[str, Any], str]:
+def _price_live(
+    raw: Any, max_age_days: int, require_ticker: bool = False
+) -> tuple[dict[str, Any], str]:
     """Value the holdings at the latest prices: the priced file and the valuation table."""
     from datetime import UTC, datetime
 
@@ -665,7 +667,9 @@ def _price_live(raw: Any, max_age_days: int) -> tuple[dict[str, Any], str]:
     if not isinstance(raw, dict):
         raise ValueError("the portfolio file must be a JSON object")
     prices, fx = valuation.default_sources()
-    v = valuation.value_holdings(raw, prices, fx, datetime.now(UTC), max_age_days)
+    v = valuation.value_holdings(
+        raw, prices, fx, datetime.now(UTC), max_age_days, require_ticker=require_ticker
+    )
     return valuation.priced_portfolio(raw, v), valuation.format_valuation(v)
 
 
@@ -703,6 +707,21 @@ def _non_negative_int(text: str) -> int:
     return v
 
 
+def _entered_values_header(raw: dict[str, Any], today: str | None) -> str:
+    """The warning printed when a file with share counts is not repriced (--no-live)."""
+    from datetime import date
+
+    as_of = raw.get("as_of")
+    try:
+        days = (
+            (date.fromisoformat(today) if today else date.today()) - date.fromisoformat(str(as_of))
+        ).days
+        when = f"as of {as_of}, {days} days old"
+    except ValueError:
+        when = "of unknown date (no valid as_of in the file)"
+    return f"Values as entered in the file, {when}; not repriced (--no-live)."
+
+
 def cmd_caps(args: argparse.Namespace) -> int:
     """Print the concentration-cap report. Reads local JSON files, writes nothing."""
     from datetime import date
@@ -724,9 +743,17 @@ def cmd_caps(args: argparse.Namespace) -> int:
             # Entries from the look-through file replace the portfolio's own for the same
             # fund, so the importer's file and the fetched breakdowns stay separate.
             raw = {**raw, "look_through": {**raw.get("look_through", {}), **extra}}
-        if args.live:
-            raw, priced = _price_live(raw, args.max_age_days)
+        has_shares = isinstance(raw, dict) and any(
+            isinstance(h, dict) and "shares" in h for h in raw.get("holdings", [])
+        )
+        # A file with share counts is priced live unless --no-live says otherwise: after
+        # an import it also holds the statement's values, and using those without saying
+        # so would report on old prices as if they were today's.
+        if args.live or (has_shares and not args.no_live):
+            raw, priced = _price_live(raw, args.max_age_days, require_ticker=True)
             sys.stdout.write(priced + "\n")
+        elif has_shares:
+            sys.stdout.write(_entered_values_header(raw, args.today) + "\n")
         portfolio = portfolio_from_dict(raw)
         policy = policy_from_dict(json.loads(Path(args.caps).read_text(encoding="utf-8")))
         report = assess(portfolio, policy, via=args.via)
@@ -852,10 +879,17 @@ def main(argv: list[str] | None = None) -> int:
         "portfolio file's entries for the same funds",
     )
     cp.add_argument("--today", default=None, help=argparse.SUPPRESS)
-    cp.add_argument(
+    live = cp.add_mutually_exclusive_group()
+    live.add_argument(
         "--live",
         action="store_true",
-        help="value holdings that give shares at the latest prices (Yahoo, ECB FX) first",
+        help="value holdings at the latest prices (Yahoo, ECB FX) first; the default "
+        "when any holding gives shares",
+    )
+    live.add_argument(
+        "--no-live",
+        action="store_true",
+        help="use the values in the file as they are, and say how old they are",
     )
     cp.add_argument(
         "--max-age-days",

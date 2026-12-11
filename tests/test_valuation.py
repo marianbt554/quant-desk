@@ -18,6 +18,7 @@ from quantdesk.pm import valuation
 from quantdesk.pm.concentration import portfolio_from_dict
 from quantdesk.pm.valuation import (
     EcbRates,
+    Listing,
     PricingError,
     Quote,
     YahooPrices,
@@ -37,7 +38,7 @@ class FakePrices:
     def __init__(
         self,
         quotes: dict[str, tuple[float, str]],
-        listings: dict[str, list[str]],
+        listings: dict[str, list[Listing]],
         age_days: int = 0,
     ) -> None:
         self.quotes = quotes
@@ -52,7 +53,7 @@ class FakePrices:
         price, ccy = self.quotes[ticker]
         return Quote(ticker, price, ccy, NOW - self.age, "fake")
 
-    def find(self, isin: str) -> list[str]:
+    def find(self, isin: str) -> list[Listing]:
         return self.listings.get(isin, [])
 
 
@@ -66,7 +67,12 @@ class FakeFx:
 
 PRICES = FakePrices(
     {"FUND.DE": (100.0, "EUR"), "ZORB": (220.0, "USD"), "PENS.L": (500.0, "GBp")},
-    {FUND_ISIN: ["FUND.DE", "FUND.L"], USD_ISIN: ["ZORB"]},
+    {
+        # One fund listing and one equity listing for the fund's ISIN: the ETF is the one.
+        FUND_ISIN: [Listing("FUND.DE", "ETF", "GER"), Listing("FUNDX", "EQUITY", "PNK")],
+        # Two equity listings for the company: ambiguous.
+        USD_ISIN: [Listing("ZORB", "EQUITY", "NMS"), Listing("ZRB.DE", "EQUITY", "GER")],
+    },
 )
 FX = FakeFx({"USD": 1.10, "GBP": 0.80})
 
@@ -109,11 +115,56 @@ def test_minor_currency_units_are_converted() -> None:
     assert row.value == pytest.approx(10 * 5.0 / 0.80)
 
 
-def test_isin_without_ticker_uses_first_listing_and_says_so() -> None:
+def test_isin_lookup_uses_only_the_single_listing_of_the_expected_type() -> None:
     raw = book({"symbol": FUND_ISIN, "kind": "fund", "shares": 2})
     v = value_holdings(raw, PRICES, FX, NOW)
     assert v.rows[0].ticker == "FUND.DE" and v.rows[0].ticker_found
-    assert any("first listing found" in n for n in v.notes)
+    assert any("only fund listing" in n for n in v.notes)
+
+
+def test_ambiguous_lookup_stops_and_lists_the_candidates() -> None:
+    raw = book({"symbol": USD_ISIN, "kind": "company", "sector": "Financials", "shares": 1})
+    with pytest.raises(PricingError, match=r"ZORB \(EQUITY, NMS\), ZRB.DE"):
+        value_holdings(raw, PRICES, FX, NOW)
+
+
+def test_a_symbol_that_is_not_a_valid_isin_is_never_searched() -> None:
+    probe = FakePrices({}, {"ZORB": [Listing("ZORB", "EQUITY", "NMS")]})
+    for symbol in ("ZORB", "QQ00000000F7"):  # a ticker-like key; a wrong check digit
+        raw = book({"symbol": symbol, "kind": "company", "shares": 1})
+        with pytest.raises(PricingError, match="not a valid ISIN"):
+            value_holdings(raw, probe, FX, NOW)
+    assert probe.asked == []
+
+
+def test_cap_check_mode_needs_pinned_tickers() -> None:
+    raw = book({"symbol": FUND_ISIN, "kind": "fund", "shares": 2})
+    with pytest.raises(PricingError, match="pinned"):
+        value_holdings(raw, PRICES, FX, NOW, require_ticker=True)
+
+
+def test_duplicate_symbols_are_rejected() -> None:
+    raw = book(
+        {"symbol": "aaa", "kind": "fund", "shares": 1, "ticker": "FUND.DE"},
+        {"symbol": "AAA ", "kind": "fund", "shares": 2, "ticker": "FUND.DE"},
+    )
+    with pytest.raises(ValueError, match="duplicate"):
+        value_holdings(raw, PRICES, FX, NOW)
+
+
+def test_entered_values_are_dated_by_the_file() -> None:
+    coin = {"symbol": "COIN", "kind": "other", "sector": "Crypto", "value": 50}
+    old = {**book(coin), "as_of": "2026-11-01"}
+    assert any("40 days old). Refresh it." in n for n in value_holdings(old, PRICES, FX, NOW).notes)
+    undated = value_holdings(book(coin), PRICES, FX, NOW)
+    assert any("date unknown" in n for n in undated.notes)
+
+
+def test_priced_file_is_dated_by_its_oldest_price() -> None:
+    old = FakePrices({"FUND.DE": (100.0, "EUR")}, {}, age_days=2)
+    raw = book({"symbol": "F", "kind": "fund", "shares": 1, "ticker": "FUND.DE"})
+    priced = priced_portfolio(raw, value_holdings(raw, old, FX, NOW))
+    assert priced["as_of"] == "2026-12-09"
 
 
 def test_unknown_isin_stops_everything() -> None:
@@ -257,7 +308,7 @@ def test_yahoo_source_builds_urls_and_reads_search() -> None:
         ).encode()
 
     y = YahooPrices(fetch)
-    assert y.find(FUND_ISIN) == ["FUND.L", "FUND.DE"]
+    assert [x.symbol for x in y.find(FUND_ISIN)] == ["FUND.L", "FUND.DE"]
     y.quote("A B")
     assert "A%20B" in seen[-1]
 
@@ -318,12 +369,64 @@ def test_cli_caps_live(tmp_path: Path, fake_sources: None, capsys: Any) -> None:
     )
     pf = _write(tmp_path, "p.json", raw)
     caps = _write(tmp_path, "c.json", {"max_company": 0.5, "max_sector": 0.9})
-    assert cli.main(["caps", pf, caps]) == 2  # shares only: needs --live
-    assert "--live" in capsys.readouterr().err
-    assert cli.main(["caps", pf, caps, "--live"]) == 0
+    assert cli.main(["caps", pf, caps, "--no-live"]) == 2  # shares, no value: refuse
+    assert "price it first" in capsys.readouterr().err
+    for argv in (["caps", pf, caps], ["caps", pf, caps, "--live"]):  # live by default
+        assert cli.main(argv) == 0
+        out = capsys.readouterr().out
+        assert "Valuation at" in out and "2,200.00" in out
+        assert "breach" in out.lower()  # 2200 / 3000 = 73% of the book in one company
+
+
+def test_cli_caps_never_uses_old_values_silently(
+    tmp_path: Path, fake_sources: None, capsys: Any
+) -> None:
+    # After an import the file holds both the share count and the statement's value.
+    stale = {
+        **book(
+            {"symbol": "F", "kind": "fund", "shares": 30, "ticker": "FUND.DE", "value": 10},
+            cash=1000,
+        ),
+        "as_of": "2026-11-28",
+    }
+    pf = _write(tmp_path, "p.json", stale)
+    caps = _write(tmp_path, "c.json", {"max_company": 0.5, "max_sector": 0.9})
+    assert cli.main(["caps", pf, caps]) == 0
+    assert "3,000.00" in capsys.readouterr().out  # repriced, not the old 10
+    assert cli.main(["caps", pf, caps, "--no-live", "--today", "2026-12-11"]) == 0
     out = capsys.readouterr().out
-    assert "Valuation at" in out and "2,200.00" in out
-    assert "breach" in out.lower()  # 2200 / 3000 = 73% of the book in one company
+    assert out.startswith("Values as entered in the file, as of 2026-11-28, 13 days old")
+
+
+def test_cli_caps_live_needs_pinned_tickers(
+    tmp_path: Path, fake_sources: None, capsys: Any
+) -> None:
+    pf = _write(tmp_path, "p.json", book({"symbol": FUND_ISIN, "kind": "fund", "shares": 1}))
+    caps = _write(tmp_path, "c.json", {"max_company": 0.5, "max_sector": 0.9})
+    assert cli.main(["caps", pf, caps]) == 3
+    assert "pinned" in capsys.readouterr().err
+
+
+def test_caps_file_reader_checks_the_new_keys() -> None:
+    for bad in ({"cost_basis": -5}, {"shares": "x"}, {"ticker": ""}, {"ticker": 7}):
+        with pytest.raises(ValueError):
+            portfolio_from_dict(book({"symbol": "F", "kind": "fund", "value": 1, **bad}))
+
+
+def test_http_get_refuses_an_oversized_answer(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Resp:
+        def __enter__(self) -> Resp:
+            return self
+
+        def __exit__(self, *a: object) -> None:
+            return None
+
+        def read(self, n: int) -> bytes:
+            return b"x" * n
+
+    monkeypatch.setattr(valuation.urllib.request, "urlopen", lambda *a, **k: Resp())
+    with pytest.raises(OSError, match="larger than"):
+        valuation.http_get("https://example.invalid/")
 
 
 def test_cli_caps_live_pricing_failure_gives_no_report(

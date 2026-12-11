@@ -161,8 +161,8 @@ reports; real holdings and cap settings are kept outside this repository.
 `quantdesk lookthrough funds.json --out look_through.json` reads funds' published fact
 sheets into look-through data for it (`--look-through look_through.json`).
 A holdings file can list share counts instead of values: `quantdesk value holdings.json`
-prices them in EUR (Yahoo prices, ECB rates, no key) and `quantdesk caps ... --live`
-runs the cap report on today's prices.
+prices them in EUR (Yahoo prices, ECB rates, no key), and `quantdesk caps` then runs the
+cap report on today's prices (`--no-live` to use the file's values, dated).
 
 `quantdesk brake-run` and `quantdesk donchian-run` are each study's single locked run on
 real data; they refuse to run a second time.

@@ -20,10 +20,13 @@ Rules the code holds to:
   with a missing position has wrong weights for everything else, and a cap check on
   wrong weights is worse than none.
 * A holding may give `value` instead of `shares` (a coin, a position with no quote);
-  it is used as entered and the report marks it so.
-* A position identified only by ISIN is looked up on Yahoo; the first listing found is
-  used and named in the report. Pin a `ticker` to choose the listing yourself (for
-  example an ETF's Xetra line in EUR rather than its London line in USD).
+  it is used as entered, dated by the file's `as_of`, and flagged when that is old.
+* A position without a pinned `ticker` is looked up only if its symbol is a valid ISIN,
+  and only an unambiguous answer is used: exactly one listing of the expected type
+  (equity for a company, ETF or fund for a fund). Anything else stops with the
+  candidates listed, so the person pins one. A fuzzy search hit is never priced. The
+  cap check (`require_ticker=True`) does not look up at all: every share count it values
+  must have a pinned ticker, so a report cannot change because a search reordered.
 * A quote older than `max_age_days` is used but flagged, since markets close at
   weekends and on holidays, and a stale price is still better than none for a cap.
 * `cost_basis` (total EUR paid for the position, fees included) is optional. It is not
@@ -45,9 +48,12 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any, Protocol
 
+from quantdesk.pm.concentration import is_valid_isin
+
 BASE_CURRENCY = "EUR"
 DEFAULT_MAX_AGE_DAYS = 5
 _TIMEOUT = 20
+_MAX_BYTES = 5_000_000  # a chart answer or the ECB file is a few kB
 # Yahoo answers 429 to many non-browser user agents but 200 to a plain "Mozilla/5.0"
 # (reported in late 2026); the ECB does not care. No account or cookie is sent.
 _USER_AGENT = "Mozilla/5.0"
@@ -66,6 +72,13 @@ class PricingError(RuntimeError):
 
 
 @dataclass(frozen=True)
+class Listing:
+    symbol: str
+    quote_type: str  # Yahoo's quoteType: EQUITY, ETF, MUTUALFUND, ...
+    exchange: str
+
+
+@dataclass(frozen=True)
 class Quote:
     ticker: str
     price: float
@@ -77,8 +90,8 @@ class Quote:
 class PriceSource(Protocol):
     def quote(self, ticker: str) -> Quote: ...
 
-    def find(self, isin: str) -> list[str]:
-        """Tickers listed under an ISIN, best match first."""
+    def find(self, isin: str) -> list[Listing]:
+        """Listings the source returns for an ISIN, in its order."""
         ...
 
 
@@ -94,7 +107,9 @@ Fetch = Callable[[str], bytes]
 def http_get(url: str) -> bytes:
     req = urllib.request.Request(url, headers={"User-Agent": _USER_AGENT})
     with urllib.request.urlopen(req, timeout=_TIMEOUT) as resp:
-        data: bytes = resp.read()
+        data: bytes = resp.read(_MAX_BYTES + 1)
+    if len(data) > _MAX_BYTES:
+        raise OSError(f"answer from {url} is larger than {_MAX_BYTES} bytes")
     return data
 
 
@@ -117,13 +132,17 @@ class YahooPrices:
         url = self.CHART.format(urllib.parse.quote(ticker, safe=""))
         return parse_yahoo_chart(self._json(url, f"price for {ticker}"), ticker)
 
-    def find(self, isin: str) -> list[str]:
+    def find(self, isin: str) -> list[Listing]:
         url = self.SEARCH.format(urllib.parse.quote(isin, safe=""))
         data = self._json(url, f"ticker lookup for {isin}")
         quotes = data.get("quotes") if isinstance(data, dict) else None
         if not isinstance(quotes, list):
             return []
-        return [str(q["symbol"]) for q in quotes if isinstance(q, dict) and q.get("symbol")]
+        return [
+            Listing(str(q["symbol"]), str(q.get("quoteType", "")), str(q.get("exchange", "")))
+            for q in quotes
+            if isinstance(q, dict) and q.get("symbol")
+        ]
 
 
 def parse_yahoo_chart(data: Any, ticker: str) -> Quote:
@@ -219,6 +238,31 @@ def _number(v: object, what: str) -> float:
     return x
 
 
+_EXPECTED_TYPES = {"company": {"EQUITY"}, "fund": {"ETF", "MUTUALFUND"}}
+
+
+def _looked_up_ticker(symbol: str, kind: str, prices: PriceSource) -> str:
+    """The one listing of the expected type for a valid ISIN; otherwise stop."""
+    if not is_valid_isin(symbol):
+        raise PricingError(f'{symbol}: not a valid ISIN, so it is not looked up; pin a "ticker"')
+    listings = prices.find(symbol)
+    expected = _EXPECTED_TYPES.get(kind)
+    fits = [x for x in listings if expected is None or x.quote_type in expected]
+    if len(fits) == 1:
+        return fits[0].symbol
+    if not listings:
+        raise PricingError(f'{symbol}: no listing found; pin a "ticker"')
+    shown = ", ".join(f"{x.symbol} ({x.quote_type or '?'}, {x.exchange or '?'})" for x in listings)
+    raise PricingError(f'{symbol}: no single listing to use ({shown}); pin a "ticker"')
+
+
+def _file_date(raw: Mapping[str, Any]) -> date | None:
+    try:
+        return date.fromisoformat(str(raw.get("as_of")))
+    except ValueError:
+        return None
+
+
 def _eur_per_unit(currency: str, price: float, fx: FxSource) -> tuple[str, float, float]:
     """(major currency, price in it, EUR per unit) for a quote currency."""
     major, divisor = _MINOR_UNITS.get(currency, (currency.upper(), 1.0))
@@ -237,10 +281,13 @@ def value_holdings(
     fx: FxSource,
     now: datetime,
     max_age_days: int = DEFAULT_MAX_AGE_DAYS,
+    require_ticker: bool = False,
 ) -> Valuation:
     """Price every holding that gives `shares`; keep `value` for those that do not.
 
-    Raises PricingError if any price or rate cannot be had, ValueError on a bad file.
+    With `require_ticker`, a share count without a pinned ticker is an error rather than
+    a lookup. Raises PricingError if any price or rate cannot be had, ValueError on a bad
+    file.
     """
     currency = raw.get("base_currency", BASE_CURRENCY)
     if currency != BASE_CURRENCY:
@@ -252,10 +299,15 @@ def value_holdings(
     rows: list[Row] = []
     notes: list[str] = []
     fx_date: date | None = None
+    entered_on = _file_date(raw)
+    seen: set[str] = set()
     for h in holdings:
         if not isinstance(h, Mapping) or "symbol" not in h:
             raise ValueError("each holding must be an object with a symbol")
         symbol = str(h["symbol"]).strip().upper()
+        if symbol in seen:
+            raise ValueError(f"duplicate holding {symbol!r}; merge lots first")
+        seen.add(symbol)
         name = None if h.get("name") is None else str(h["name"])
         cost = (
             None
@@ -267,19 +319,34 @@ def value_holdings(
                 raise ValueError(f"{symbol}: give either shares or value")
             value = _number(h["value"], f"{symbol} value")
             rows.append(Row(symbol, name, None, None, None, None, None, value, None, cost, False))
-            notes.append(f"{symbol}: no share count, value used as entered ({value:,.2f} EUR).")
+            if entered_on is None:
+                notes.append(
+                    f"{symbol}: no share count; value used as entered, date unknown "
+                    '(set "as_of" in the file).'
+                )
+            else:
+                age = (now.date() - entered_on).days
+                stale = " Refresh it." if age > max_age_days else ""
+                notes.append(
+                    f"{symbol}: no share count; value used as entered on {entered_on} "
+                    f"({age} days old).{stale}"
+                )
             continue
         shares = _number(h["shares"], f"{symbol} shares")
         ticker = h.get("ticker")
         found = False
+        if ticker is not None and (not isinstance(ticker, str) or not ticker.strip()):
+            raise ValueError(f"{symbol}: ticker must be a non-empty string")
         if not ticker:
-            listings = prices.find(symbol)
-            if not listings:
-                raise PricingError(f'{symbol}: no listing found; add a "ticker" to the holding')
-            ticker, found = listings[0], True
+            if require_ticker:
+                raise PricingError(
+                    f'{symbol}: no pinned "ticker"; the cap check prices only pinned '
+                    "listings (`quantdesk value` looks an ISIN up and shows the candidates)"
+                )
+            ticker, found = _looked_up_ticker(symbol, str(h.get("kind", "")), prices), True
             notes.append(
-                f"{symbol}: priced on {ticker}, the first listing found; "
-                f'pin "ticker" in the file to choose the listing.'
+                f"{symbol}: priced on {ticker}, the only {h.get('kind', '')} listing found "
+                f'for this ISIN; pin "ticker" to keep it fixed.'
             )
         q = prices.quote(str(ticker))
         major, price, eur_per = _eur_per_unit(q.currency, q.price, fx)
@@ -304,12 +371,19 @@ def value_holdings(
 
 
 def priced_portfolio(raw: Mapping[str, Any], valuation: Valuation) -> dict[str, Any]:
-    """A copy of the holdings file with each holding's `value` and `as_of` filled in."""
+    """A copy of the holdings file with each holding's `value` filled in.
+
+    `as_of` becomes the date of the oldest price used (Friday's close on a Sunday, not
+    Sunday), so a later reader is not told the values are newer than they are. With no
+    price fetched at all, the file's own `as_of` is kept.
+    """
     out = copy.deepcopy(dict(raw))
     by_symbol = {r.symbol: r for r in valuation.rows}
     for h in out.get("holdings", []):
         h["value"] = by_symbol[str(h["symbol"]).strip().upper()].value
-    out["as_of"] = valuation.as_of.date().isoformat()
+    times = [r.price_time for r in valuation.rows if r.price_time is not None]
+    if times:
+        out["as_of"] = min(times).date().isoformat()
     out["base_currency"] = BASE_CURRENCY
     return out
 

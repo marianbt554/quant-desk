@@ -89,6 +89,11 @@ def isin_check_digit_ok(isin: str) -> bool:
     return (10 - total % 10) % 10 == int(isin[-1])
 
 
+def is_valid_isin(key: str) -> bool:
+    """True for a string shaped like an ISIN whose check digit is right."""
+    return bool(_ISIN_SHAPE.match(key)) and isin_check_digit_ok(key)
+
+
 def normalise_key(key: str) -> str:
     """Trim and upper-case an identifier; reject an ISIN with a wrong check digit."""
     k = key.strip().upper()
@@ -716,6 +721,14 @@ def _holding(d: object) -> Holding:
     for k in ("symbol", "kind", "value"):
         if k not in obj:
             raise ValueError(f"holding is missing {k!r}")
+    symbol = obj["symbol"]
+    for k in ("shares", "cost_basis"):
+        if k in obj:
+            x = _number(obj[k], f"{symbol} {k}")
+            if not (math.isfinite(x) and x >= 0):
+                raise ValueError(f"{symbol}: {k} must be finite and non-negative")
+    if "ticker" in obj and (not isinstance(obj["ticker"], str) or not obj["ticker"].strip()):
+        raise ValueError(f"{symbol}: ticker must be a non-empty string")
     sector = obj.get("sector")
     kind = str(obj["kind"])
     if kind not in ("company", "fund", "other"):
