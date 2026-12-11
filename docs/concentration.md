@@ -117,6 +117,54 @@ added together. Fact sheets usually list only the top holdings; the rest of a fu
 assumed to be spread too thinly to matter for a single-company cap, while its sector
 breakdown should cover the whole fund.
 
+## Look-through from fact sheets
+
+`quantdesk lookthrough funds.json --out look_through.json` reads each fund's fact sheet
+(the issuer's monthly PDF) and writes its look-through: the listed top holdings, keyed by
+the identifiers you give, the whole sector split, the fact sheet's own "as at" date and
+its URL. `quantdesk caps ... --look-through look_through.json` then uses those entries in
+place of the portfolio file's entries for the same funds, and ends the report with each
+fund's source and age, flagging any older than 100 days. `--file FUND=PATH` reads a
+fact sheet you downloaded yourself instead of fetching it. PDFs need `pypdf`:
+`uv sync --extra factsheets`.
+
+The funds file holds, per fund, the fact sheet's URL, a layout and a name map:
+
+```json
+{
+  "WIDE": {
+    "name": "Example Broad Market Fund",
+    "url": "https://issuer.example/wide-factsheet.pdf",
+    "layout": {
+      "holdings_start": "Top 10 holdings",
+      "holdings_end": "Top 10 approximately",
+      "sectors_start": "Weighted exposure",
+      "sectors_end": "Source:",
+      "as_of": "Data as at (\\d{1,2} \\w+ \\d{4})",
+      "holdings_total": "approximately equals ([\\d.]+)%",
+      "sector_names": {"Technology": "Information Technology"}
+    },
+    "companies": {"Zorbex Corp.": "ZORB", "Qivtan Inc.": "QIVT"}
+  }
+}
+```
+
+Each table is the lines between the first line containing its start marker and the
+next line containing its end marker, read as "label  weight". The as-of pattern is
+searched from the holdings table onwards, because fact sheets carry several dates.
+`sector_names` maps an issuer's own sector labels to the GICS names used here.
+
+It stops, and writes nothing, when a listed holding has no identifier in the name map,
+a sector label is unknown, a sector appears twice with two weights, the sectors do not
+add up to 100% within rounding, the holdings do not add up to the sheet's stated total
+within rounding, or a marker or the date is missing. A wrong look-through would make
+the cap report confidently wrong, which is worse than a reported data gap.
+
+What it cannot see: a fact sheet lists only the largest holdings, so a company you also
+hold directly but that is not in the fund's top list is not added. Its exposure is
+understated by its weight in the fund (below the smallest listed weight) times the
+fund's share of the portfolio. For a broad index fund that is a fraction of a point.
+
 ## Why it is built this way
 
 - **No default caps.** The numbers are a portfolio decision, kept with the private
@@ -130,3 +178,13 @@ breakdown should cover the whole fund.
   cap" read as an amount would block every broad-fund purchase that holds a sliver of
   the overweight name, which is the very purchase that dilutes it. Read as "the share
   went up", it would depend on whether the deposit had been booked yet.
+- **Fact sheets, not holdings files or site APIs.** The fact sheet is the issuer's
+  published, dated, stable document, and it has the full sector split, which is what
+  the sector cap needs. Full holdings files would add only the long tail of weights far
+  below a single-company cap, and the issuers' web APIs are undocumented and change
+  without notice.
+- **Layouts are data, not code.** Each issuer's markers live in the funds file, so a new
+  issuer is a new entry, and this repository names no fund that anyone holds.
+- **Stop rather than guess.** Every check that could catch a misread (stated totals,
+  sector sum, unknown names) fails loudly; the importer for the private holdings
+  follows the same rule.
