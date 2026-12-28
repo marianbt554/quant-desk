@@ -32,7 +32,7 @@ Against buy-and-hold, never rebalanced (not in the pass bar): Sharpe 0.59 agains
 
 Worst drawdown: rule 19.0% from 2011-04 to 2012-05 (recovered: 2013-10); benchmark 44.0% from 2007-10 to 2009-02 (recovered: 2011-04).
 
-Block bootstrap (2000 resampled histories, blocks of about 6 months, excess returns over T-bills, after each December's tax but before the final sale): excess CAGR 1.4% to 8.5% (5th to 95th percentile), Sharpe 0.21 to 0.97; Sharpe above the benchmark's in 65% of histories, higher excess CAGR in 30%. Worst drawdown across histories: median 20.5%, 95th percentile 33.9%.
+Block bootstrap (2000 resampled histories, blocks of about 6 months, excess returns over T-bills, after each December's tax but before the final sale): excess CAGR 1.5% to 8.5% (5th to 95th percentile), Sharpe 0.21 to 0.97; Sharpe above the benchmark's in 65% of histories, higher excess CAGR in 30%. Worst drawdown across histories: median 20.5%, 95th percentile 33.9%.
 
 | Window | Rule | Benchmark | Risk-matched | Rule max DD | Benchmark max DD |
 | --- | --- | --- | --- | --- | --- |
@@ -61,7 +61,7 @@ Against buy-and-hold, never rebalanced (not in the pass bar): Sharpe 0.54 agains
 
 Worst drawdown: rule 16.2% from 2007-10 to 2008-12 (recovered: 2010-12); benchmark 44.0% from 2007-10 to 2009-02 (recovered: 2011-04).
 
-Block bootstrap (2000 resampled histories, blocks of about 6 months, excess returns over T-bills, after each December's tax but before the final sale): excess CAGR 1.1% to 7.8% (5th to 95th percentile), Sharpe 0.17 to 0.93; Sharpe above the benchmark's in 56% of histories, higher excess CAGR in 23%. Worst drawdown across histories: median 21.5%, 95th percentile 35.5%.
+Block bootstrap (2000 resampled histories, blocks of about 6 months, excess returns over T-bills, after each December's tax but before the final sale): excess CAGR 1.1% to 7.8% (5th to 95th percentile), Sharpe 0.17 to 0.93; Sharpe above the benchmark's in 56% of histories, higher excess CAGR in 23%. Worst drawdown across histories: median 21.5%, 95th percentile 35.4%.
 
 | Window | Rule | Benchmark | Risk-matched | Rule max DD | Benchmark max DD |
 | --- | --- | --- | --- | --- | --- |
@@ -93,7 +93,7 @@ Block bootstrap (2000 resampled histories, blocks of about 6 months, excess retu
 
 ## Data
 
-- `us_equity`: https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/F-F_Research_Data_Factors_CSV.zip (Mkt-RF + RF) (hash `ff1d0494d736f27f`)
+- `us_equity`: https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/F-F_Research_Data_Factors_CSV.zip (Mkt-RF + RF) (hash `ad4c73379682a8c0`)
 - `europe_equity`: https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/Europe_3_Factors_CSV.zip (Mkt-RF + RF) (hash `28368c709d2482f6`)
 - `world_equity`: https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/Developed_3_Factors_CSV.zip (Mkt-RF + RF) (hash `e5d3d6e53c06a939`)
 - `gold`: https://query1.finance.yahoo.com/v8/finance/chart/GC=F (daily close, last of each month; first return 2000-09) (hash `9b61889b3f3272c7`)
