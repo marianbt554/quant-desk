@@ -31,6 +31,23 @@ overstatements. Marian approved fixing all of them. What changed:
 - **New sensitivity:** orders filled one month-end after the signal.
 - Wording fixes, listed where they apply below.
 
+## Data revision accepted (28 December 2026)
+
+The French data library revised its US market history after this study ran, so the
+fingerprint check stopped the development run, as it is meant to. The revised data was
+accepted and the development period rerun on it. No rule, parameter or pass bar changed.
+
+- **Size of the revision:** about 40 of the 256 scored months, all from 2014 on, mostly by
+  0.01 percentage points and at most by about 0.03 (inferred from the benchmark's monthly
+  returns, since only a fingerprint of the old series was kept).
+- **Effect:** both rules still pass development, 5 of 5. No Sharpe of a rule or benchmark moved
+  by more than 0.0002 (0.0005 for the US sleeve alone) and no CAGR by more than 0.01
+  points, so every figure in the tables below is
+  the same to the shown precision. In the detailed reports, two bootstrap percentiles
+  moved by 0.1 points and three overfitting path Sharpes by 0.01 (rounding).
+- **The holdout was not rerun.** Its results and fingerprint are those of the data as it
+  stood when it ran, and its US series has since been revised too. The verdict stands.
+
 ## Verdict
 
 **Both rules pass the development period and both fail the holdout.** By the
