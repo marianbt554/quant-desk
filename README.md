@@ -160,6 +160,9 @@ concentration-cap report for a portfolio file (see [docs/concentration.md](docs/
 reports; real holdings and cap settings are kept outside this repository.
 `quantdesk lookthrough funds.json --out look_through.json` reads funds' published fact
 sheets into look-through data for it (`--look-through look_through.json`).
+A holdings file can list share counts instead of values: `quantdesk value holdings.json`
+prices them in EUR (Yahoo prices, ECB rates, no key), and `quantdesk caps` then runs the
+cap report on today's prices (`--no-live` to use the file's values, dated).
 
 `quantdesk brake-run` and `quantdesk donchian-run` are each study's single locked run on
 real data; they refuse to run a second time.
@@ -189,7 +192,8 @@ src/quantdesk/
   backtest/   hourly event-driven engine, cost model, tax lots and tax model;
               month-end simulator with German fund tax for the ETF study
   pm/         concentration caps per company, fund and sector, looking through
-              funds; breach report, ways back under the cap, buy check
+              funds; breach report, ways back under the cap, buy check;
+              valuation of share counts at the latest prices in EUR
   lab/        metrics, deflated Sharpe, block bootstrap, crash replays, trial log,
               dev/holdout split and lock, CPCV and PBO, report writer
 native/       optional Rust kernels (PyO3 + maturin): core/ is pure Rust with its own
