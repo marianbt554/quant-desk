@@ -36,5 +36,8 @@ positions*.json
 look_through*.json
 funds*.json
 caps*.json
+ledger*.jsonl
+snapshot*.json
+/*.jsonl
 /*.json
 /*.csv
