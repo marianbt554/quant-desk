@@ -24,6 +24,8 @@ from quantdesk.pm.concentration import canonical_sector, normalise_key
 
 FORMAT = 1
 ZERO = Decimal(0)
+MAX_PLACES = 12
+_TOO_LARGE = Decimal(10) ** 12
 
 # Who a position belongs to, and which pot of cash pays for it. The PM's three sleeves
 # share one pot, as do the Trader's; the Trader's locked reserve is a pot of its own that
@@ -60,6 +62,9 @@ def _decimal(v: object) -> Decimal:
         raise ValueError(f"{v!r} is not a number (use a point for decimals)") from None
     if not d.is_finite():
         raise ValueError("must be finite")
+    # Within these limits sums are exact in Decimal's 28 digits.
+    if abs(d) >= _TOO_LARGE or (d and int(d.normalize().as_tuple().exponent) < -MAX_PLACES):
+        raise ValueError(f"must be below {_TOO_LARGE:,f} with at most {MAX_PLACES} decimals")
     return d
 
 
@@ -142,12 +147,17 @@ class Book(Body):
 @dataclass(frozen=True, kw_only=True)
 class Account(Body):
     """An account at a broker or exchange, and the cash in it on the day it is added.
-    Nothing can be dated before that day: the opening balance already includes it."""
+    Nothing can be dated before that day: the opening balance already includes it.
+
+    `balance` says when on that day the opening was taken. A broker's snapshot is from
+    the "end", so that day's trades are in it and are refused as well. An account opened
+    by hand is from the "start", and its first deposit can be dated the same day."""
 
     TYPE = "account"
     account: str = _req(_text)
     cash: Decimal = _opt(_non_negative, ZERO)
     pot: str = _opt(_pot, "pm")
+    balance: str = _opt(_one_of("start", "end"), "start")
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -174,7 +184,9 @@ class Receive(Body):
 
     `cost` is the total paid, fees included, and `acquired` the original purchase date.
     Either may be left out when it is not known. An unknown cost stays unknown in every
-    figure built on it; it is never taken to be zero."""
+    figure built on it; it is never taken to be zero. Without a purchase date the shares
+    count as the oldest held, and a gain on them is an estimate: a cost that has no date
+    is usually an average over several purchases."""
 
     TYPE = "receive"
     account: str = _req(_text)
@@ -278,15 +290,17 @@ class Charge(Body):
 
 @dataclass(frozen=True, kw_only=True)
 class Split(Body):
-    """A share split in every account: `new` shares for each `old`. Cost is unchanged.
+    """A share split, in every account unless one is named: `new` shares for each
+    `old`. Cost is unchanged.
 
-    If the broker rounded the result, give its share counts after and before the split as
-    `new` and `old`, so the ledger lands on the broker's number."""
+    If a broker rounded the result, name the account and give its share counts after and
+    before the split as `new` and `old`, so the ledger lands on that broker's number."""
 
     TYPE = "split"
     symbol: str = _req(_symbol)
     new: Decimal = _req(_positive)
     old: Decimal = _opt(_positive, Decimal(1))
+    account: str | None = _opt(_text)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -322,7 +336,8 @@ class Draft:
     """An event before it has a place in the ledger.
 
     `ref` is the broker's own id for the transaction. One account cannot hold the same
-    ref twice, so importing an export a second time cannot double-count it."""
+    ref twice, not even after the line was voided, so importing an export a second time
+    can neither double-count a transaction nor bring back a voided one."""
 
     body: Body
     on: date
@@ -397,3 +412,19 @@ def entry_to_dict(e: Entry) -> dict[str, object]:
     out |= {f.name: _plain(getattr(e.body, f.name)) for f in dataclasses.fields(e.body)}
     out |= {"replaces": e.replaces, "ref": e.ref, "note": e.note, "recorded_at": e.recorded_at}
     return {k: v for k, v in out.items() if v is not None}
+
+
+def _shown(v: object) -> object:
+    # 1.500 shows as 1.5 and 1500 as 1,500, so a thousands point typed by mistake is seen.
+    return f"{v.normalize():,f}" if isinstance(v, Decimal) else _plain(v)
+
+
+def describe(e: Entry) -> str:
+    """One line for people: number, date, type and the fields that are not defaults."""
+    parts = [
+        f"{f.name}={_shown(getattr(e.body, f.name))}"
+        for f in dataclasses.fields(e.body)
+        if getattr(e.body, f.name) != f.default
+    ]
+    parts += [f"{k}={v}" for k, v in (("ref", e.ref), ("note", e.note)) if v is not None]
+    return f"line {e.id}: {e.on} {e.body.TYPE} {' '.join(parts)}"

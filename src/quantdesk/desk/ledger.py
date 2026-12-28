@@ -26,6 +26,7 @@ from typing import Any
 
 from quantdesk.desk.events import (
     FORMAT,
+    MAX_PLACES,
     SLEEVE_POT,
     ZERO,
     Account,
@@ -46,11 +47,13 @@ from quantdesk.desk.events import (
     Transfer,
     Void,
     Withdrawal,
+    describe,
     draft_from_dict,
     entry_to_dict,
 )
 
 CENT = Decimal("0.01")
+SHARE_PLACES = 6  # decimals brokers show for shares
 
 
 @dataclass(frozen=True)
@@ -128,34 +131,44 @@ def _total(values: Iterable[Decimal | None]) -> Decimal | None:
     return out
 
 
-def _live(entries: Sequence[Entry]) -> list[tuple[int, Entry]]:
-    """(slot, entry) for every line still in force, in the order they apply.
+@dataclass(frozen=True)
+class _Lines:
+    """Which lines are in force, and where each one belongs in the order.
 
     A correction takes the slot of the line it replaces. Otherwise, fixing a purchase
     made earlier on the day of a sale would move it after that sale."""
-    live: dict[int, tuple[int, Entry]] = {}
+
+    live: dict[int, Entry]
+    slot: dict[int, int]  # line id -> slot, for every line
+    ended_by: dict[int, int]  # line id -> the line that replaced or voided it
+
+
+def _resolve(entries: Sequence[Entry]) -> _Lines:
+    out = _Lines({}, {}, {})
     for e in entries:
-        slot = e.id
+        out.slot[e.id] = e.id
         for target in (e.replaces, e.body.entry if isinstance(e.body, Void) else None):
             if target is None:
                 continue
-            if target not in live:
-                raise LedgerError(
-                    f"line {e.id}: line {target} does not exist or was already corrected"
-                )
-            old = live.pop(target)
-            if isinstance(old[1].body, Book):
+            if target in out.ended_by:
+                by = out.ended_by[target]
+                kind = "voided" if isinstance(entries[by - 1].body, Void) else "replaced"
+                raise LedgerError(f"line {e.id}: line {target} was already {kind} by line {by}")
+            if target not in out.live:
+                raise LedgerError(f"line {e.id}: line {target} does not exist or is a void")
+            if isinstance(out.live.pop(target).body, Book):
                 raise LedgerError(f"line {e.id}: the book's first line cannot be changed")
-            slot = old[0]
+            out.slot[e.id] = out.slot[target]
+            out.ended_by[target] = e.id
         if e.replaces is not None and isinstance(e.body, (Book, Void)):
             raise LedgerError(f"line {e.id}: a {e.body.TYPE} line cannot replace another")
         if not isinstance(e.body, Void):
-            live[e.id] = (slot, e)
-    return sorted(live.values(), key=lambda x: (x[1].on, x[0]))
+            out.live[e.id] = e
+    return out
 
 
 class _Replay:
-    def __init__(self, state: State, opened: Mapping[str, date]) -> None:
+    def __init__(self, state: State, opened: Mapping[str, tuple[date, str]]) -> None:
         self.s = state
         self.opened = opened
 
@@ -163,12 +176,26 @@ class _Replay:
         if name not in self.opened:
             known = ", ".join(sorted(self.opened)) or "none yet"
             raise LedgerError(f"no account {name!r} (known: {known})")
-        if on < self.opened[name]:
+        if on < self.opened[name][0]:
             raise LedgerError(
-                f"dated {on}, before account {name!r} was added on {self.opened[name]}; "
+                f"dated {on}, before account {name!r} was added on {self.opened[name][0]}; "
                 "its opening balance already includes it"
             )
         return name
+
+    def included(self, account: str, on: date) -> bool:
+        """True if the account's opening balance is from the end of this very day."""
+        return self.opened[account] == (on, "end")
+
+    def check_opening_day(self, b: Body, account: str, on: date) -> None:
+        # Describing the opening itself is allowed: its positions, and which pot the cash
+        # belongs to. Anything else on that day is in the broker's figures already.
+        inside = isinstance(b, Transfer) and b.to_account in (None, b.account)
+        if self.included(account, on) and not (inside or isinstance(b, (Account, Receive))):
+            raise LedgerError(
+                f"dated {on}, the day {account!r} was opened from its balance at the end of "
+                "the day, which already includes it"
+            )
 
     def move(self, account: str, pot: str, amount: Decimal) -> None:
         self.s.cash[account, pot] = self.s.cash.get((account, pot), ZERO) + amount
@@ -207,7 +234,7 @@ class _Replay:
             take = min(left, lot.shares)
             # Shares of cost and proceeds are rounded to the cent and the rest carried
             # on, so the parts always add up to the whole.
-            proceeds = unpaid if take == left else _part(net, take, b.shares)
+            proceeds = unpaid if take == left else _part(unpaid, take, left)
             cost = lot.cost
             if take < lot.shares:
                 if lot.cost is None:
@@ -227,14 +254,17 @@ class _Replay:
             del self.s.positions[b.account, b.symbol]
         self.move(b.account, SLEEVE_POT[held.sleeve], net - b.tax)
 
-    def split(self, b: Split) -> None:
-        hits = [k for k in self.s.positions if k[1] == b.symbol]
+    def split(self, on: date, b: Split) -> None:
+        hits = [
+            k
+            for k in self.s.positions
+            if k[1] == b.symbol and b.account in (None, k[0]) and not self.included(k[0], on)
+        ]
         if not hits:
             raise LedgerError(f"split of {b.symbol}, which is not held")
         for k in hits:
             p = self.s.positions[k]
-            lots = tuple(replace(x, shares=x.shares * b.new / b.old) for x in p.lots)
-            self.s.positions[k] = replace(p, lots=lots)
+            self.s.positions[k] = replace(p, lots=_split_lots(p.lots, b.new, b.old))
 
     def income_pot(self, b: Income) -> str:
         if b.pot is not None:
@@ -249,6 +279,7 @@ class _Replay:
         account = getattr(b, "account", None)
         if account is not None:
             self.account(account, e.on)
+            self.check_opening_day(b, account, e.on)
         match b:
             case Account():
                 self.move(b.account, b.pot, b.cash)
@@ -268,6 +299,8 @@ class _Replay:
                 self.move(b.account, b.pot, -b.amount)
             case Transfer():
                 to = b.account if b.to_account is None else self.account(b.to_account, e.on)
+                if to != b.account:
+                    self.check_opening_day(b, to, e.on)
                 self.move(b.account, b.pot, -b.amount)
                 self.move(to, b.to_pot, b.amount)
             case Income():
@@ -275,7 +308,7 @@ class _Replay:
             case Charge():
                 self.move(b.account, b.pot, -b.amount)
             case Split():
-                self.split(b)
+                self.split(e.on, b)
             case Follow():
                 if b.symbol not in self.s.instruments:
                     raise LedgerError(f"{b.symbol} is not described yet; add an instrument line")
@@ -297,6 +330,35 @@ def _part(total: Decimal, take: Decimal, whole: Decimal) -> Decimal:
     return min(part, total) if total >= 0 else max(part, total)
 
 
+def _places(d: Decimal) -> int:
+    return max(0, -int(d.normalize().as_tuple().exponent))
+
+
+def _split_lots(lots: tuple[Lot, ...], new: Decimal, old: Decimal) -> tuple[Lot, ...]:
+    """The lots after a split. The total is rounded to what a broker shows (6 decimals, or
+    more if the counts have more), so selling that count closes the position. Lots are cut
+    at running totals, so they add up to it exactly."""
+    before = sum((x.shares for x in lots), ZERO)
+    places = max(SHARE_PLACES, _places(new), *(_places(x.shares) for x in lots))
+    after = (before * new / old).quantize(Decimal(1).scaleb(-places))
+    if after == 0:
+        raise LedgerError("the split leaves no shares; record a sale of the remainder instead")
+    fine = Decimal(1).scaleb(-MAX_PLACES)
+    out: list[Lot] = []
+    spare: list[Decimal | None] = []
+    running = done = ZERO
+    for x in lots:
+        running += x.shares
+        upto = after if running == before else (after * running / before).quantize(fine)
+        if upto > done:
+            out.append(replace(x, shares=upto - done))
+        else:  # rounded away: its cost goes to the newest lot, so none is lost
+            spare.append(x.cost)
+        done = upto
+    out[-1] = replace(out[-1], cost=_total((out[-1].cost, *spare)))
+    return tuple(out)
+
+
 def replay(entries: Sequence[Entry], as_of: date | None = None) -> State:
     """The state at the end of `as_of` (default: after every line).
 
@@ -307,11 +369,16 @@ def replay(entries: Sequence[Entry], as_of: date | None = None) -> State:
     if entries[0].body.format != FORMAT:
         raise LedgerError(f"file format {entries[0].body.format}; this code reads {FORMAT}")
     state = State(entries[0].body.book)
-    live = _live(entries)
-    opened: dict[str, date] = {}
-    refs: set[tuple[str | None, str]] = set()
+    lines = _resolve(entries)
+    opened: dict[str, tuple[date, str]] = {}
+    refs: dict[tuple[str | None, str], int] = {}
+    for e in entries:
+        if e.ref is not None:
+            key = (getattr(e.body, "account", None), e.ref)
+            if refs.setdefault(key, lines.slot[e.id]) != lines.slot[e.id]:
+                raise LedgerError(f"line {e.id}: ref {e.ref!r} was already used in this account")
     # Slot order for descriptions: they are not dated facts, the latest one is right.
-    for _, e in sorted(live, key=lambda x: x[0]):
+    for e in sorted(lines.live.values(), key=lambda x: lines.slot[x.id]):
         b = e.body
         if isinstance(b, Book) and e.id != 1:
             raise LedgerError(f"line {e.id}: a second book line")
@@ -320,14 +387,10 @@ def replay(entries: Sequence[Entry], as_of: date | None = None) -> State:
         if isinstance(b, Account):
             if b.account in opened:
                 raise LedgerError(f"line {e.id}: account {b.account!r} was already added")
-            opened[b.account] = e.on
-        if e.ref is not None:
-            key = (getattr(b, "account", None), e.ref)
-            if key in refs:
-                raise LedgerError(f"line {e.id}: ref {e.ref!r} is already in this account")
-            refs.add(key)
+            opened[b.account] = (e.on, b.balance)
     run = _Replay(state, opened)
-    due = [e for _, e in live if as_of is None or e.on <= as_of]
+    ordered = sorted(lines.live.values(), key=lambda x: (x.on, lines.slot[x.id]))
+    due = [e for e in ordered if as_of is None or e.on <= as_of]
     for i, e in enumerate(due):
         try:
             run.apply(e)
@@ -337,7 +400,8 @@ def replay(entries: Sequence[Entry], as_of: date | None = None) -> State:
         # checked once the day is complete.
         if i + 1 == len(due) or due[i + 1].on != e.on:
             run.end_of_day(e.on)
-        state.last = e.on
+        if not isinstance(e.body, (Book, Instrument)):
+            state.last = e.on
     return state
 
 
@@ -453,6 +517,7 @@ class SnapshotRow:
     symbol: str
     shares: Decimal
     raw: Mapping[str, object]
+    lots: tuple[Mapping[str, object], ...]  # shares, cost, acquired of each purchase
 
 
 @dataclass(frozen=True)
@@ -466,7 +531,7 @@ class Snapshot:
 
 
 _ROW_KEYS = {
-    "symbol", "shares", "name", "kind", "sector", "ticker", "sleeve", "cost", "acquired",
+    "symbol", "shares", "name", "kind", "sector", "ticker", "sleeve", "cost", "acquired", "lots",
 }  # fmt: skip
 
 
@@ -500,24 +565,47 @@ def snapshot_from_dict(d: object) -> Snapshot:
         if got.symbol in seen:
             raise LedgerError(f"snapshot: {got.symbol} is listed twice")
         seen.add(got.symbol)
-        rows.append(SnapshotRow(got.symbol, got.shares, r))
+        rows.append(SnapshotRow(got.symbol, got.shares, r, _snapshot_lots(r, got)))
     return Snapshot(head.body.account, head.on, head.body.cash, tuple(rows))
+
+
+def _snapshot_lots(r: Mapping[str, object], whole: Receive) -> tuple[Mapping[str, object], ...]:
+    if r.get("lots") is None:
+        return ({k: r.get(k) for k in ("shares", "cost", "acquired")},)
+    lots = r["lots"]
+    keys = {"shares", "cost", "acquired"}
+    if not isinstance(lots, list) or not all(
+        isinstance(x, Mapping) and set(x) <= keys and x.get("shares") is not None for x in lots
+    ):
+        raise LedgerError(f"{whole.symbol}: lots is a list of shares, cost and acquired")
+    if r.get("cost") is not None or r.get("acquired") is not None:
+        raise LedgerError(f"{whole.symbol}: give cost and acquired per lot, or without lots")
+    total = ZERO
+    for x in lots:
+        lot = draft_from_dict(
+            {**x, "type": "receive", "account": whole.account, "symbol": whole.symbol,
+             "date": date.max}
+        ).body  # fmt: skip
+        assert isinstance(lot, Receive)
+        total += lot.shares
+    if total != whole.shares:
+        raise LedgerError(f"{whole.symbol}: lots add up to {total:f}, not {whole.shares:f}")
+    return tuple(lots)
 
 
 def opening(snap: Snapshot, entries: Sequence[Entry]) -> list[Draft]:
     """The lines that add a snapshot's account to the ledger. Symbols the ledger does not
     know yet must say what they are; all positions must say whose they are."""
     known = replay(entries).instruments
-    out = [{"type": "account", "account": snap.account, "cash": snap.cash}]
+    out = [{"type": "account", "account": snap.account, "cash": snap.cash, "balance": "end"}]
     for r in snap.rows:
         if r.symbol not in known:
             keys = ("symbol", "name", "kind", "sector", "ticker")
             out.append({"type": "instrument", **{k: r.raw.get(k) for k in keys}})
-        keys = ("symbol", "shares", "sleeve", "cost", "acquired")
-        body = {k: r.raw.get(k) for k in keys}
-        if body["sleeve"] is None:
+        if r.raw.get("sleeve") is None:
             raise LedgerError(f"{r.symbol}: say which sleeve it is for")
-        out.append({"type": "receive", "account": snap.account, **body})
+        whose = {"account": snap.account, "symbol": r.symbol, "sleeve": r.raw["sleeve"]}
+        out += [{"type": "receive", **whose, **lot} for lot in r.lots]
     return [draft_from_dict({**d, "date": snap.as_of, "note": "opening"}) for d in out]
 
 
@@ -530,9 +618,15 @@ def reconcile(entries: Sequence[Entry], snap: Snapshot) -> list[str]:
     An empty list means they agree. Nothing is adjusted: a difference means a missing or
     wrong line, and which one is for a person to find."""
     state = replay(entries, as_of=snap.as_of)
-    accounts = {e.body.account for _, e in _live(entries) if isinstance(e.body, Account)}
-    if snap.account not in accounts:
+    live = _resolve(entries).live.values()
+    opened = {e.body.account: e.on for e in live if isinstance(e.body, Account)}
+    if snap.account not in opened:
         raise LedgerError(f"no account {snap.account!r} in the ledger")
+    if snap.as_of < opened[snap.account]:
+        raise LedgerError(
+            f"the snapshot is from {snap.as_of}, before {snap.account!r} was added to the "
+            f"ledger on {opened[snap.account]}; use a later one"
+        )
     ours = {s: p.shares for (a, s), p in state.positions.items() if a == snap.account}
     theirs = {r.symbol: r.shares for r in snap.rows}
     out = []
@@ -546,9 +640,24 @@ def reconcile(entries: Sequence[Entry], snap: Snapshot) -> list[str]:
     return out
 
 
+def format_lines(entries: Sequence[Entry]) -> str:
+    """Every line with its number, and what became of the ones no longer in force."""
+    ended_by = _resolve(entries).ended_by
+    out = []
+    for e in entries:
+        by = ended_by.get(e.id)
+        if by is None:
+            mark = "" if e.replaces is None else f"  [replaces line {e.replaces}]"
+        else:
+            voided = isinstance(entries[by - 1].body, Void)
+            mark = f"  [{'voided' if voided else 'replaced'} by line {by}]"
+        out.append(describe(e) + mark)
+    return "\n".join(out) + "\n"
+
+
 def format_state(state: State) -> str:
     """Positions, cash and realised gains as text. No prices: `quantdesk value` adds them."""
-    out = [f"{state.book.capitalize()} book, last event {state.last}", ""]
+    out = [f"{state.book.capitalize()} book, last event: {state.last or 'none yet'}", ""]
     out.append(f"{'Holding':<28} {'Account':<12} {'Sleeve':<10} {'Shares':>14} {'Cost EUR':>13}")
     for (account, symbol), p in sorted(state.positions.items()):
         cost = "unknown" if p.cost is None else f"{p.cost:,.2f}"
@@ -562,9 +671,15 @@ def format_state(state: State) -> str:
     if state.realised:
         known = sum((r.gain for r in state.realised if r.gain is not None), ZERO)
         out += ["", f"Realised gain before tax: {known:+,.2f} EUR"]
-        n = len({r.entry for r in state.realised if r.gain is None})
-        if n:
-            out.append(f"Not counted: {n} sale(s) of shares whose cost is unknown.")
+        unknown = {r.entry for r in state.realised if r.gain is None}
+        if unknown:
+            out.append(f"Not counted: shares of unknown cost, in {len(unknown)} sale(s).")
+        rough = {r.entry for r in state.realised if r.gain is not None and r.acquired is None}
+        if rough:
+            out.append(
+                f"Estimate: {len(rough)} sale(s) used shares without a purchase date, whose "
+                "cost may be an average."
+            )
     if state.followed:
         out += ["", "Followed companies"]
         for s, fo in sorted(state.followed.items()):

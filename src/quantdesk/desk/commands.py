@@ -8,7 +8,16 @@ from datetime import date, datetime
 from pathlib import Path
 
 from quantdesk.desk import ledger
-from quantdesk.desk.events import BODIES, Draft, Entry, LedgerError, draft_from_dict, entry_to_dict
+from quantdesk.desk.events import (
+    BODIES,
+    Draft,
+    Entry,
+    Instrument,
+    LedgerError,
+    describe,
+    draft_from_dict,
+    entry_to_dict,
+)
 from quantdesk.privacy import inside_desk_checkout
 
 
@@ -39,7 +48,13 @@ def _record(path: Path, drafts: list[Draft]) -> list[Entry]:
     _guard(path, ledger.replay(entries).book)
     new = ledger.record(path, drafts, _now())
     for e in new[len(entries) :]:
-        sys.stdout.write(f"Recorded line {e.id}: {e.body.TYPE} on {e.on}\n")
+        sys.stdout.write(f"Recorded {describe(e)}\n")
+        if isinstance(e.body, Instrument) and e.body.ticker is None:
+            sys.stdout.write(
+                f"  {e.body.symbol} has no ticker. `value` may not find a price for it and "
+                f"`caps` will stop while it is held; add one with `ledger fix FILE {e.id} "
+                "ticker=...`.\n"
+            )
     return new
 
 
@@ -61,7 +76,7 @@ def _open(args: argparse.Namespace) -> int:
     path = Path(args.file)
     snap = _snapshot(args.snapshot)
     new = _record(path, ledger.opening(snap, ledger.read(path)))
-    unknown = [r.symbol for r in snap.rows if r.raw.get("cost") is None]
+    unknown = [r.symbol for r in snap.rows if any(lot.get("cost") is None for lot in r.lots)]
     if unknown:
         sys.stdout.write(
             f"Cost unknown for: {', '.join(unknown)}. Gains on these stay unknown until it is "
@@ -95,6 +110,11 @@ def _show(args: argparse.Namespace) -> int:
     return 0
 
 
+def _lines(args: argparse.Namespace) -> int:
+    sys.stdout.write(ledger.format_lines(ledger.read(Path(args.file))))
+    return 0
+
+
 def _reconcile(args: argparse.Namespace) -> int:
     snap = _snapshot(args.snapshot)
     diffs = ledger.reconcile(ledger.read(Path(args.file)), snap)
@@ -110,7 +130,7 @@ def _run(args: argparse.Namespace) -> int:
     try:
         rc: int = args.ledger_func(args)
     except (ValueError, OSError) as e:
-        reads_only = args.action in ("show", "reconcile")
+        reads_only = args.action in ("show", "lines", "reconcile")
         sys.stderr.write(f"ledger: {e}{'' if reads_only else '. Nothing was written.'}\n")
         return 2
     return rc
@@ -139,5 +159,6 @@ def add_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None
     p.add_argument("fields", nargs="+", metavar="name=value")
     p = action("show", _show, "print positions, cash and realised gains")
     p.add_argument("--as-of", default=None, help="state at the end of this day, YYYY-MM-DD")
+    action("lines", _lines, "list every line with its number, for `fix`")
     p = action("reconcile", _reconcile, "compare one account with a broker snapshot")
     p.add_argument("snapshot", help="JSON: account, as_of, cash, positions")

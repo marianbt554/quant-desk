@@ -649,7 +649,10 @@ def _read_portfolio(path: Path) -> Any:
     if path.suffix == ".jsonl":
         from quantdesk.desk.ledger import holdings, read, replay
 
-        return holdings(replay(read(path)))
+        state = replay(read(path))
+        if state.book == "paper":
+            sys.stdout.write("PAPER BOOK: simulated positions, not real holdings.\n\n")
+        return holdings(state)
     return json.loads(path.read_text(encoding="utf-8"))
 
 
@@ -733,6 +736,9 @@ def cmd_value(args: argparse.Namespace) -> int:
     out = None if args.out is None else Path(args.out)
     if out is not None and out.resolve() == Path(args.portfolio).resolve():
         sys.stderr.write("value: --out must not be the holdings file you keep by hand\n")
+        return 2
+    if out is not None and out.suffix == ".jsonl":
+        sys.stderr.write("value: --out must not be a ledger (.jsonl); it would overwrite it\n")
         return 2
     if out is not None and inside_desk_checkout(out):
         sys.stderr.write(f"value: {_PRIVATE_OUT}\n")
@@ -826,6 +832,9 @@ def cmd_lookthrough(args: argparse.Namespace) -> int:
     from quantdesk.pm.concentration import normalise_key
     from quantdesk.pm.factsheet import FactSheetError, download, funds_from_dict, parse, pdf_text
 
+    if Path(args.out).suffix == ".jsonl":
+        sys.stderr.write("lookthrough: --out must not be a ledger (.jsonl)\n")
+        return 2
     if inside_desk_checkout(Path(args.out)):  # it names the funds held
         sys.stderr.write(f"lookthrough: {_PRIVATE_OUT}\n")
         return 2
