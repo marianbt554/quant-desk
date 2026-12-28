@@ -39,7 +39,7 @@ The 256 months are cut into 16 blocks. For each of the 12,870 ways to pick half 
 | Control, keep the worst training Sharpe: path range | 0.58 to 0.79 |
 | Paths at or below buy_and_hold (0.50) | 56% |
 
-Paths: 0.45, 0.48, 0.48, 0.48, 0.50, 0.52, 0.53, 0.53, 0.57.
+Paths: 0.45, 0.49, 0.49, 0.49, 0.50, 0.52, 0.53, 0.53, 0.57.
 
 ## Reading this
 
