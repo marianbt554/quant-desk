@@ -19,7 +19,7 @@ events, so they cannot disagree with the history behind them.
 | `buy`, `sell` | a fill: shares, amount in EUR, fee, tax withheld |
 | `deposit`, `withdrawal` | money in from outside, money out |
 | `transfer` | cash between pots or accounts |
-| `income` | a dividend or interest, with tax withheld |
+| `income` | a dividend or interest, with German tax withheld (`tax`) and tax kept abroad (`foreign_tax`) |
 | `charge` | a fee or tax that belongs to no trade (negative for a refund) |
 | `split` | a share split |
 | `follow` | a company's stage (candidate, active, dropped) and thesis status |

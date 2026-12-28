@@ -297,7 +297,7 @@ class _Replay:
                 self.move(b.account, b.pot, -b.amount)
                 self.move(to, b.to_pot, b.amount)
             case Income():
-                self.move(b.account, self.income_pot(b), b.amount - b.tax)
+                self.move(b.account, self.income_pot(b), b.amount - b.tax - b.foreign_tax)
             case Charge():
                 self.move(b.account, b.pot, -b.amount)
             case Split():

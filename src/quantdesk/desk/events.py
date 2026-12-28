@@ -260,14 +260,17 @@ class Transfer(Body):
 
 @dataclass(frozen=True, kw_only=True)
 class Income(Body):
-    """A dividend or interest; `amount` is before the `tax` withheld. A dividend goes to
-    the pot of the position that paid it unless a pot is named."""
+    """A dividend or interest; `amount` is before any tax. `tax` is what was withheld for
+    Germany and `foreign_tax` what the paying company's country kept: the tax record
+    credits it against the German tax. A dividend goes to the pot of the position that
+    paid it unless a pot is named."""
 
     TYPE = "income"
     account: str = _req(_text)
     kind: str = _req(_one_of("dividend", "interest"))
     amount: Decimal = _req(_positive)
     tax: Decimal = _opt(_decimal, ZERO)
+    foreign_tax: Decimal = _opt(_non_negative, ZERO)
     symbol: str | None = _opt(_symbol)
     pot: str | None = _opt(_pot)
 

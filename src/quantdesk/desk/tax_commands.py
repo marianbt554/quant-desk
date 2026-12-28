@@ -62,7 +62,7 @@ def _tax(args: argparse.Namespace) -> int:
         body += "\n" + "".join(f"WARNING: {n}\n" for n in old)
         body += sale.format_holdings(planner, prices)
     else:
-        body += sale.format_notes(record.notes, record.profile)
+        body += sale.format_notes([*record.notes, *record.law_notes], record.profile)
     _header(state)
     sys.stdout.write(body)
     return 0

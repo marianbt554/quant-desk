@@ -72,9 +72,12 @@ Keep this file outside the repository. Every key is optional except where noted.
 | `personal_rate` | your all-in rate on coins sold within a year; without it that tax is "not known" |
 | `classes` | how a symbol is taxed. **Required for every fund.** Companies are `share`, holdings in the Crypto sector are `coin` |
 | `fund_prices` | a fund's first and last price of a year in EUR, and what it paid out, per share as it is today (after splits) |
-| `outside` | taxable gains and income of a year that are not in the ledger, after any exempt part |
-| `losses` | unused losses at the start of a year; overrules what the ledger would carry over |
+| `outside` | the **taxable** gains and income of a year that are not in the ledger, per pot: for a fund, what is left after the exempt part. `coins` covers every private sale within a year (gold and foreign currency too), since they share one limit. `foreign_tax` is what can be credited |
+| `losses` | unused losses at the start of a year, per pot. A pot you state overrules what the ledger carries over; the others keep theirs. State 0 if there are none, or the report says it assumes so |
 | `costs` | per account, **required for `sale` and for the table of holdings**: order fee, and the distance from the shown price to the price you get |
+
+A dividend's `tax` in the ledger is German tax. Record what the company's country kept as
+`foreign_tax` (for a US share, usually 15%), or it is not credited.
 
 Classes: `share`, `equity_fund` (30% exempt), `mixed_fund` (15%), `property_fund` (60%),
 `foreign_property_fund` (80%), `other_fund`, `other`, `coin`.
@@ -84,23 +87,41 @@ Classes: `share`, `equity_fund` (30% exempt), `mixed_fund` (15%), `property_fund
 | Rule | Source |
 | --- | --- |
 | Oldest shares are sold first, per account | § 20 (4) sentence 7 EStG |
+| Oldest coins are sold first, per account: the permitted simplification | finance ministry letter of 6 March 2025 |
 | 25% tax, 5.5% solidarity surcharge on it; with church tax rate k, income / (4 + k) | § 32d (1) EStG |
+| Foreign tax on share dividends is credited, up to 15% of the dividend (the usual treaty rate) and not below zero: (income − 4 × foreign tax) / (4 + k) | § 32d (1), (5) EStG |
 | Losses on shares only against gains on shares; other losses against any capital income | § 20 (6) EStG |
 | The allowance is used after losses | § 20 (9) EStG |
 | Part of a fund's gains, losses and payouts is exempt | §§ 20, 21 InvStG |
-| Yearly advance amount on funds (*Vorabpauschale*): 70% of the base rate on the first price, at most the year's rise, less payouts; a twelfth off per full month before the purchase; received the next January | § 18 InvStG |
+| Yearly advance amount on funds (*Vorabpauschale*): 70% of the base rate on the first price, at most the year's rise plus payouts, less payouts; a twelfth off per full month before the purchase; received the next January | § 18 InvStG |
 | Advance amounts already taxed come off the gain in full, before the exempt part | § 19 InvStG |
-| Coins are free after more than a year; otherwise fully taxed once the year's net gain reaches 1,000 EUR, tested before losses carried in | § 23 EStG, BFH IX R 27/04 |
+| Coins are free after more than a year; otherwise fully taxed once the year's net gain from all private sales reaches 1,000 EUR, tested before losses carried in | § 23 EStG, BFH IX R 27/04 |
 
 Two of these may change:
 
 - **Losses on shares.** The Constitutional Court found the separate pot unconstitutional on
   [17 November 2026 (2 BvL 3/21)](https://www.bundesverfassungsgericht.de/SharedDocs/Entscheidungen/DE/2026/11/ls20261117_2bvl000321.html).
   It stays in force until a new law, at the latest for income up to 31 December 2027. So
-  the code covers 2024 to 2027 and refuses 2028.
+  the code covers 2024 to 2027 and refuses 2028, and a 2027 report with share losses says
+  that the law may change during the year. If no new law comes, share losses still unused
+  can be set against any capital income from 2028 on, so keep track of them.
 - **Coins.** A ministry draft of 30 September 2026 would tax coins bought from 2027 on like
   shares, with no tax-free year. The cabinet had not adopted it when this was checked. The
   code applies today's law and prints a warning for coins bought from 2027 on.
+
+## At most, at least, about
+
+A missing cost makes the tax "not known". A missing fund price only shifts it, by a few
+percent of the fund's value, so the figure is shown with the direction it may be off:
+
+| Missing | Effect |
+| --- | --- |
+| a price of an earlier year, for the fund being sold | its gain is too high, so the tax is **at most** the figure |
+| last year's price of a fund held over New Year | the year's income is too low, so the bill is **at least** the figure. More of the allowance is gone than shown, so the tax on another gain is also at least the figure |
+| both | **about**: it can be off either way |
+
+In the table of holdings these are `-`, `+` and `~`. An average cost without a purchase date
+also gives "about".
 
 ## Why it is built this way
 
@@ -113,7 +134,9 @@ Two of these may change:
   during the year can differ. The record prints what the ledger says was taken.
 - **Unknown is not zero.** With a cost missing, the tax is "not known", and the most the
   taxable gain can be is shown. A fund without a class stops the command, since guessing
-  "equity fund" would understate a bond fund's tax.
+  "equity fund" would understate a bond fund's tax. A holding in the Crypto sector is taken
+  to be a coin itself, and the report says so: an exchange-traded product on a coin can be
+  taxed differently.
 - **Assumptions are printed.** What the settings do not say (allowance, church tax, a
   fund's yearly prices, anything before the ledger was opened) is listed under the result.
 - **Years are a closed list.** Extending `YEARS` is a deliberate act after checking the law.
@@ -125,12 +148,15 @@ Two of these may change:
 
 ## What it leaves out
 
-- Credit for foreign tax on dividends: the ledger keeps one tax figure per dividend.
+- Foreign tax above 15% of a dividend (it usually has to be reclaimed abroad) and foreign
+  tax on fund payouts.
 - Staking rewards (§ 22 EStG), options and futures.
-- Funds bought before 2018 and shares bought before 2009: refused.
+- Funds bought before 2018 and shares bought before 2009: shown as "not known".
+- Anything before 2024. An older ledger works, but losses from before then must be stated.
 - Physically backed gold certificates that are taxed like coins: give them the class `coin`
   only after checking the certificate's terms.
-- The choice to be taxed at a personal rate below 25% (*Günstigerprüfung*).
+- The choice to be taxed at a personal rate below 25% (*Günstigerprüfung*, § 32d (6) EStG). The
+  report says so when tax is due.
 - Carrying a coin loss back a year (§ 10d EStG).
 - Rounding per booking: a broker's figure can differ by cents.
 - The real spread. `half_spread` is an assumption until it is measured on real fills.

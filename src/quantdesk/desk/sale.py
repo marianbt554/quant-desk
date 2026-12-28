@@ -12,7 +12,7 @@ tax on gains made earlier in the year.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 
@@ -27,7 +27,20 @@ from quantdesk.desk.ledger import (
     replay,
     sell_first_in_first_out,
 )
-from quantdesk.desk.tax import Item, Profile, YearRecord, part_sold, tax_class, year_record
+from quantdesk.desk.tax import (
+    EXACT,
+    HIGH,
+    LOW,
+    SIGN,
+    Bounds,
+    Item,
+    Profile,
+    YearRecord,
+    opposite,
+    part_sold,
+    tax_class,
+    year_record,
+)
 from quantdesk.pm.concentration import normalise_key
 
 
@@ -110,6 +123,19 @@ class SalePlan:
         return self.capital_tax + self.coin_tax
 
     @property
+    def bounds(self) -> Bounds:
+        """How the extra tax may be off.
+
+        A gain shown too high makes the tax too high. Income missing from the year before
+        the sale works the other way: with it, less of the allowance would be left, so a
+        gain is taxed more (and a loss brings back more)."""
+        if self.kind == "coin":
+            return EXACT
+        taxable = sum((i.amount or ZERO for i in self.items), ZERO)
+        year = self.before.bounds if taxable >= 0 else opposite(self.before.bounds)
+        return year.union(*(i.bounds for i in self.items))
+
+    @property
     def net(self) -> Decimal:
         """Cash after spread and fee, before tax."""
         return self.value - self.spread - self.fee
@@ -168,11 +194,20 @@ class Planner:
         self.on = on
         self.year = year_record(entries, settings.profile, on.year)
 
-    def plan(self, held: Position, shares: Decimal, price: Decimal) -> SalePlan:
+        # Whether a coin sale is taxed at all does not depend on the rate, so without a
+        # known rate any positive one answers that question.
+        known = settings.profile.personal_rate is not None
+        stand_in = replace(settings.profile, personal_rate=Decimal("0.25"))
+        self._probe = self.year if known else replace(self.year, profile=stand_in)
+
+    def plan(
+        self, held: Position, shares: Decimal, price: Decimal, year: YearRecord | None = None
+    ) -> SalePlan:
         if not 0 < shares <= held.shares:
             raise LedgerError(f"cannot sell {shares:f} of {held.symbol}; {held.shares:f} held")
         if price <= 0:
             raise LedgerError("the price must be more than 0")
+        year = self.year if year is None else year
         profile = self.settings.profile
         info = self.state.instruments[held.symbol]
         kind = tax_class(info, profile)
@@ -182,36 +217,39 @@ class Planner:
         fee = costs.fee(value - spread)
         parts, _ = sell_first_in_first_out(held.lots, shares, value - spread - fee)
         items = tuple(part_sold(p, info, self.on, profile) for p in parts)
-        after = self.year.plus(items)
-        capital, coins = _extra(self.year, after, items)
+        after = year.plus(items)
+        capital, coins = _extra(year, after, items)
         return SalePlan(
             held.account, info, kind, self.on, shares, price, value, spread, fee,
-            tuple(parts), items, self.year, after, capital, coins,
+            tuple(parts), items, year, after, capital, coins,
         )  # fmt: skip
 
     def most_without_tax(self, held: Position, price: Decimal) -> Decimal | None:
-        """The most shares, counted up from the first, that can be sold at once before the
-        sale causes any extra tax. None if that is not known."""
+        """The most shares that can be sold at once with no extra tax, None if not known."""
 
         def free(shares: Decimal) -> bool | None:
-            t = self.plan(held, shares, price).tax
+            t = self.plan(held, shares, price, self._probe).tax
             return None if t is None else t <= 0
 
         return _last_free([x.shares for x in held.lots], free)
 
 
 def _last_free(lots: Sequence[Decimal], free: Callable[[Decimal], bool | None]) -> Decimal | None:
-    """Walk the lots, oldest first. Inside one lot the gain moves in one direction, so the
-    first taxed share is found by halving; between lots it may turn."""
+    """The largest free sale. Inside one lot the gain, and so the tax, moves in one
+    direction, but a later lot with a loss can make a larger sale free again. So the lots
+    are searched from the newest back: the first with a free end, or with a free start and
+    a taxed end, holds the answer. Ends that are not known are passed over, which can only
+    make the answer smaller."""
     unit = Decimal(1).scaleb(-SHARE_PLACES)
-    done = ZERO
+    ends = [ZERO]
     for size in lots:
-        end = done + size
-        verdict = free(end)
-        if verdict is None:
-            return None if done == 0 else done
-        if not verdict:
-            low, high = done, end
+        ends.append(ends[-1] + size)
+    verdicts = [True, *(free(x) for x in ends[1:])]
+    for n in range(len(lots), 0, -1):
+        if verdicts[n]:
+            return ends[n]
+        if verdicts[n] is False and verdicts[n - 1]:
+            low, high = ends[n - 1], ends[n]
             while high - low > unit:
                 mid = ((low + high) / 2).quantize(unit, ROUND_DOWN)
                 if mid <= low:
@@ -221,8 +259,7 @@ def _last_free(lots: Sequence[Decimal], free: Callable[[Decimal], bool | None]) 
                 else:
                     high = mid
             return low
-        done = end
-    return done
+    return None
 
 
 def shares_for(amount: Decimal, price: Decimal, held: Position) -> Decimal:
@@ -240,6 +277,10 @@ def shares_for(amount: Decimal, price: Decimal, held: Position) -> Decimal:
 
 def _count(shares: Decimal) -> str:
     return f"{shares.normalize():,f}"
+
+
+def _bound(b: Bounds) -> str:
+    return f" ({SIGN[b]})" if b else ""
 
 
 def _eur(v: Decimal | None) -> str:
@@ -265,11 +306,15 @@ def format_plan(p: SalePlan, most: Decimal | None) -> str:
         out.append(f"{'Tax':<38} {'not known':>13}")
         out.append(f"{'You receive, before tax':<38} {_eur(p.net):>13}")
     else:
-        label = "Tax" if p.tax >= 0 else "Tax you get back"
+        off, back = p.bounds, opposite(p.bounds)
+        # A refund is shown as money received, so its bound turns round.
+        label = "Tax" + _bound(off) if p.tax >= 0 else "Tax you get back" + _bound(back)
         out.append(f"{label:<38} {_eur(-p.tax):>13}")
-        out.append(f"{'You keep':<38} {_eur(p.net - p.tax):>13}")
-        share = (p.cost or ZERO) / p.value if p.value else ZERO
-        out.append(f"{'Total cost of selling':<38} {_eur(p.cost):>13}  ({share:.2%} of the value)")
+        out.append(f"{'You keep' + _bound(back):<38} {_eur(p.net - p.tax):>13}")
+        line = f"{'Total cost of selling' + _bound(off):<38} {_eur(p.cost):>13}"
+        if p.value and p.cost is not None:
+            line += f"  ({p.cost / p.value:.2%} of the value)"
+        out.append(line)
     out += ["", f"{'Bought':<12} {'Shares':>14} {'Cost':>12} {'Sold for':>12} {'Taxable':>12}"]
     for part, item in zip(p.parts, p.items, strict=True):
         out.append(
@@ -288,46 +333,52 @@ def format_plan(p: SalePlan, most: Decimal | None) -> str:
             out.append("Set personal_rate in the tax settings to see the tax.")
     elif "capital" not in b.unknown:
         out.append(
-            f"Allowance {p.on.year}: {a.allowance_left:,.2f} EUR left before, "
-            f"{b.allowance_left:,.2f} after"
+            f"Allowance {p.on.year}: {tax.allowance_text(a)} EUR left before, "
+            f"{tax.allowance_text(b)} after"
         )
     worst = [i.at_most for i in p.items if i.at_most is not None]
     if worst:
         out.append(f"The unknown part of the taxable gain is at most {sum(worst, ZERO):,.2f} EUR.")
     if most is not None:
         out.append(
-            f"Most you could sell at once with no extra tax: {_count(most)} shares "
+            f"Most you could sell at once with no extra tax{_bound(opposite(p.bounds))}: "
+            f"{_count(most)} shares "
             f"({most * p.price:,.2f} EUR)"
         )
-    notes = [*(n for i in p.items for n in i.notes), *a.notes]
+    notes = [*(n for i in p.items for n in i.notes), *a.notes, *b.law_notes]
     return "\n".join(out) + "\n" + format_notes(notes, a.profile)
+
+
+_MARK = {EXACT: "", LOW: "+", HIGH: "-", LOW | HIGH: "~"}
 
 
 def format_holdings(planner: Planner, prices: Mapping[str, Decimal]) -> str:
     """Per position: what selling all of it would cost in tax, and how much is free.
     Sorted by tax per euro sold, the cheapest first."""
     rows: list[tuple[bool, Decimal, str]] = []
-    notes = list(planner.year.notes)
+    notes = [*planner.year.notes, *planner.year.law_notes]
     for held in planner.state.positions.values():
         price = prices[held.symbol]
         p = planner.plan(held, held.shares, price)
         most = planner.most_without_tax(held, price)
         rate = None if p.tax is None or not p.value else p.tax / p.value
-        free = "not known" if most is None else f"{most * price:,.2f}"
+        free = "not known" if most is None else f"{most * price:,.2f}{_MARK[opposite(p.bounds)]}"
+        due = _eur(p.tax) + ("" if p.tax is None else _MARK[p.bounds])
         rows.append(
             (
                 rate is None,
                 rate or ZERO,
                 f"{p.info.name[:28]:<28} {held.account[:12]:<12} {p.value:>12,.2f} "
-                f"{_eur(p.gain):>12} {_eur(p.tax):>11} {free:>14}",
+                f"{_eur(p.gain):>12} {due:>12} {free:>14}",
             )
         )
         notes += [n for i in p.items for n in i.notes]
     out = [
         f"If sold on {planner.on} (each line on its own; do not add them up)",
-        f"{'Holding':<28} {'Account':<12} {'Value':>12} {'Gain':>12} {'Tax if all':>11} "
+        f"{'Holding':<28} {'Account':<12} {'Value':>12} {'Gain':>12} {'Tax if all':>12} "
         f"{'Free of tax':>14}",
         *(text for _, _, text in sorted(rows)),
         "Free of tax: the most that could be sold at once with no extra tax.",
+        "+ the true figure can only be higher, - only lower, ~ either; see the notes.",
     ]
     return "\n".join(out) + "\n" + format_notes(notes, planner.year.profile)
