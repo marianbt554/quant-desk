@@ -7,6 +7,7 @@ ECB answers, which the parsers are tested against.
 from __future__ import annotations
 
 import json
+import subprocess
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -449,3 +450,36 @@ def test_cli_value_writes_priced_copy_only(tmp_path: Path, fake_sources: None) -
     assert cli.main(["value", pf, "--out", str(out)]) == 0
     assert json.loads(out.read_text())["holdings"][0]["value"] == 300.0
     assert "value" not in json.loads(Path(pf).read_text())["holdings"][0]
+
+
+def test_out_inside_a_copy_of_the_public_repo_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo = tmp_path / "clone"
+    (repo / "src" / "quantdesk").mkdir(parents=True)
+    (repo / "src" / "quantdesk" / "cli.py").touch()
+    (repo / "sub").mkdir()
+    (tmp_path / "link").symlink_to(repo, target_is_directory=True)
+    raw = book({"symbol": FUND_ISIN, "kind": "fund", "shares": 3, "ticker": "FUND.DE"})
+    pf = _write(tmp_path, "p.json", raw)
+    funds = _write(tmp_path, "f.json", {})
+    monkeypatch.chdir(repo)
+    for out in ("priced.json", "sub/x.json", str(tmp_path / "link" / "x.json")):
+        assert cli.main(["value", pf, "--out", out]) == 2
+        assert cli.main(["lookthrough", funds, "--out", out]) == 2
+        assert capsys.readouterr().err.count("inside the public repository") == 2
+        assert not Path(out).exists()
+    # A path that only passes through the repo but lands outside it is fine.
+    assert not cli._inside_desk_checkout(Path("../private/priced.json"))
+    assert cli._inside_desk_checkout(Path(cli.__file__).parents[2] / "priced.json")
+
+
+@pytest.mark.parametrize(
+    "name", ["priced.json", "sub/portfolio.json", "holdings/x.json", "statement.pdf", "my.csv"]
+)
+def test_portfolio_files_are_git_ignored(name: str) -> None:
+    root = Path(__file__).parents[1]
+    if not (root / ".git").exists():
+        pytest.skip("not a git checkout")
+    cmd = ["git", "check-ignore", "-q", "--no-index", name]
+    assert subprocess.run(cmd, cwd=root, check=False).returncode == 0

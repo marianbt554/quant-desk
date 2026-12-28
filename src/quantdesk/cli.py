@@ -711,6 +711,15 @@ def _price_live(
     return valuation.priced_portfolio(raw, v), valuation.format_valuation(v)
 
 
+def _inside_desk_checkout(path: Path) -> bool:
+    """True if `path` is in a copy of this public repository, where a file of real
+    holdings could be committed by mistake. Symlinks and `..` are resolved first."""
+    return any((d / "src" / "quantdesk" / "cli.py").is_file() for d in path.resolve().parents)
+
+
+_PRIVATE_OUT = "--out is inside the public repository; write it to the private one instead"
+
+
 def cmd_value(args: argparse.Namespace) -> int:
     """Print the holdings at the latest prices in EUR; optionally write the priced file."""
     from quantdesk.pm.valuation import PricingError
@@ -718,6 +727,9 @@ def cmd_value(args: argparse.Namespace) -> int:
     out = None if args.out is None else Path(args.out)
     if out is not None and out.resolve() == Path(args.portfolio).resolve():
         sys.stderr.write("value: --out must not be the holdings file you keep by hand\n")
+        return 2
+    if out is not None and _inside_desk_checkout(out):
+        sys.stderr.write(f"value: {_PRIVATE_OUT}\n")
         return 2
     try:
         raw = json.loads(Path(args.portfolio).read_text(encoding="utf-8"))
@@ -808,6 +820,9 @@ def cmd_lookthrough(args: argparse.Namespace) -> int:
     from quantdesk.pm.concentration import normalise_key
     from quantdesk.pm.factsheet import FactSheetError, download, funds_from_dict, parse, pdf_text
 
+    if _inside_desk_checkout(Path(args.out)):  # it names the funds held
+        sys.stderr.write(f"lookthrough: {_PRIVATE_OUT}\n")
+        return 2
     try:
         funds = funds_from_dict(json.loads(Path(args.funds).read_text(encoding="utf-8")))
         local = {}
@@ -946,7 +961,11 @@ def main(argv: list[str] | None = None) -> int:
         "value", help="value a holdings file from share counts at the latest prices, in EUR"
     )
     va.add_argument("portfolio", help="holdings JSON with shares per position, and cash")
-    va.add_argument("--out", default=None, help="also write the file with values filled in")
+    va.add_argument(
+        "--out",
+        default=None,
+        help="also write the file with values filled in; refused inside this repository",
+    )
     va.add_argument(
         "--max-age-days",
         type=_non_negative_int,
@@ -958,7 +977,9 @@ def main(argv: list[str] | None = None) -> int:
         "lookthrough", help="read funds' fact sheets into a look-through file (reports only)"
     )
     lt.add_argument("funds", help="funds JSON: per fund, fact-sheet URL, layout and names")
-    lt.add_argument("--out", required=True, help="look-through JSON to write")
+    lt.add_argument(
+        "--out", required=True, help="look-through JSON to write; not in this repository"
+    )
     lt.add_argument(
         "--file",
         action="append",

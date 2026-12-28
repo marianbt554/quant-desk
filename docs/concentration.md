@@ -194,7 +194,8 @@ listing, and optionally `cost_basis`:
 - `quantdesk value holdings.json` prints each position's price, currency, EUR value,
   weight and (where `cost_basis` is given) unrealised gain. `--out FILE` also writes a
   copy with `value` and `as_of` filled in; it refuses to overwrite the file you keep by
-  hand.
+  hand. It also refuses a path inside a copy of this public repository, as does
+  `lookthrough --out`, so real holdings cannot be committed here by mistake.
 - `quantdesk caps holdings.json caps.json` values the holdings the same way whenever any
   holding gives `shares`, then runs the cap report on those values. `--no-live` uses
   the `value`s already in the file instead and says at the top of the report how old
@@ -263,6 +264,10 @@ holidays) is used and flagged.
   price, so only a pinned ticker or an unambiguous ISIN match is used.
 - **All or nothing.** A partial valuation looks plausible and is wrong everywhere, so a
   single missing price stops the run rather than dropping the position.
+- **Private output stays out of this repository.** The privacy check in CI runs after a
+  push, when a file is already public, and it knows names, not amounts. So the commands
+  refuse to write holdings here at all, and `.gitignore` covers the usual file names (a
+  portfolio file, statement PDFs) as a second layer for files made by hand.
 - **Stop rather than guess.** Every check that could catch a misread (stated totals,
   sector sum, unknown names) fails loudly; the importer for the private holdings
   follows the same rule.

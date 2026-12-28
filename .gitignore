@@ -25,4 +25,16 @@ data/cache/
 # Personal portfolio data belongs in the private repo, never here
 portfolio/
 ledger/
+holdings/
+inbox/
 *.private.*
+*.pdf
+portfolio*.json
+holdings*.json
+priced*.json
+positions*.json
+look_through*.json
+funds*.json
+caps*.json
+/*.json
+/*.csv
