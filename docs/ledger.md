@@ -161,8 +161,8 @@ check it with `ledger show`, and add the missing events again.
 
 ## What it does not do yet
 
-- **Tax.** It keeps what the tax record needs (lots, dates, gains, tax withheld) but does
-  not work out loss pots, the allowance or the flat-amount tax on funds.
+- **Tax.** It keeps what the tax record needs (lots, dates, gains, tax withheld). Loss
+  pots, the allowance and the advance amount on funds are worked out in [tax.md](tax.md).
 - **Moving shares between accounts**, or out. Shares can only arrive (`receive`) or be
   sold.
 - **The audit log** of proposals and approvals, which belongs to the approval flow.

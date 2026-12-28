@@ -167,6 +167,12 @@ def _resolve(entries: Sequence[Entry]) -> _Lines:
     return out
 
 
+def in_force(entries: Sequence[Entry]) -> list[Entry]:
+    """The lines that count (not replaced or voided), in the order they happened."""
+    lines = _resolve(entries)
+    return sorted(lines.live.values(), key=lambda e: (e.on, lines.slot[e.id]))
+
+
 class _Replay:
     def __init__(self, state: State, opened: Mapping[str, tuple[date, str]]) -> None:
         self.s = state
@@ -228,28 +234,15 @@ class _Replay:
                 f"sells {b.shares:f} of {b.symbol} but {b.account!r} holds {have:f} on {on}"
             )
         net = b.amount - b.fee
-        left, unpaid, lots = b.shares, net, list(held.lots)
-        while left > 0:
-            lot = lots.pop(0)
-            take = min(left, lot.shares)
-            # Shares of cost and proceeds are rounded to the cent and the rest carried
-            # on, so the parts always add up to the whole.
-            proceeds = unpaid if take == left else _part(unpaid, take, left)
-            cost = lot.cost
-            if take < lot.shares:
-                if lot.cost is None:
-                    rest = None
-                else:
-                    cost = _part(lot.cost, take, lot.shares)
-                    rest = lot.cost - cost
-                lots.insert(0, Lot(lot.shares - take, rest, lot.acquired))
-            self.s.realised.append(
-                Realised(entry, on, b.account, b.symbol, take, proceeds, cost, lot.acquired)
+        parts, lots = sell_first_in_first_out(held.lots, b.shares, net)
+        self.s.realised += [
+            Realised(
+                entry, on, b.account, b.symbol, p.shares, p.proceeds, p.lot.cost, p.lot.acquired
             )
-            left -= take
-            unpaid -= proceeds
+            for p in parts
+        ]
         if lots:
-            self.s.positions[b.account, b.symbol] = replace(held, lots=tuple(lots))
+            self.s.positions[b.account, b.symbol] = replace(held, lots=lots)
         else:
             del self.s.positions[b.account, b.symbol]
         self.move(b.account, SLEEVE_POT[held.sleeve], net - b.tax)
@@ -330,6 +323,46 @@ def _part(total: Decimal, take: Decimal, whole: Decimal) -> Decimal:
     return min(part, total) if total >= 0 else max(part, total)
 
 
+@dataclass(frozen=True)
+class SoldPart:
+    """The shares one lot gives to a sale, with their cost, and what they were sold for."""
+
+    lot: Lot
+    proceeds: Decimal
+
+    @property
+    def shares(self) -> Decimal:
+        return self.lot.shares
+
+
+def sell_first_in_first_out(
+    lots: Sequence[Lot], shares: Decimal, net: Decimal
+) -> tuple[list[SoldPart], tuple[Lot, ...]]:
+    """Split a sale of `shares` for `net` over the oldest lots: the parts sold and the lots
+    left. The ledger and the what-if sale both use it, so they cannot disagree."""
+    if not 0 < shares <= sum((x.shares for x in lots), ZERO):
+        raise LedgerError(f"cannot sell {shares:f} from these lots")
+    left, unpaid, rest = shares, net, list(lots)
+    parts: list[SoldPart] = []
+    while left > 0:
+        lot = rest.pop(0)
+        take = min(left, lot.shares)
+        # Shares of cost and proceeds are rounded to the cent and the rest carried
+        # on, so the parts always add up to the whole.
+        proceeds = unpaid if take == left else _part(unpaid, take, left)
+        cost = lot.cost
+        if take < lot.shares:
+            keep = None
+            if lot.cost is not None:
+                cost = _part(lot.cost, take, lot.shares)
+                keep = lot.cost - cost
+            rest.insert(0, Lot(lot.shares - take, keep, lot.acquired))
+        parts.append(SoldPart(Lot(take, cost, lot.acquired), proceeds))
+        left -= take
+        unpaid -= proceeds
+    return parts, tuple(rest)
+
+
 def _places(d: Decimal) -> int:
     return max(0, -int(d.normalize().as_tuple().exponent))
 
@@ -389,8 +422,7 @@ def replay(entries: Sequence[Entry], as_of: date | None = None) -> State:
                 raise LedgerError(f"line {e.id}: account {b.account!r} was already added")
             opened[b.account] = (e.on, b.balance)
     run = _Replay(state, opened)
-    ordered = sorted(lines.live.values(), key=lambda x: (x.on, lines.slot[x.id]))
-    due = [e for e in ordered if as_of is None or e.on <= as_of]
+    due = [e for e in in_force(entries) if as_of is None or e.on <= as_of]
     for i, e in enumerate(due):
         try:
             run.apply(e)
