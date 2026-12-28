@@ -29,6 +29,7 @@ from quantdesk.pm.valuation import (
     priced_portfolio,
     value_holdings,
 )
+from quantdesk.privacy import inside_desk_checkout
 
 NOW = datetime(2026, 12, 11, 15, 0, tzinfo=UTC)
 FUND_ISIN = "QQ00000000F8"  # invented, valid check digit
@@ -470,8 +471,8 @@ def test_out_inside_a_copy_of_the_public_repo_is_refused(
         assert capsys.readouterr().err.count("inside the public repository") == 2
         assert not Path(out).exists()
     # A path that only passes through the repo but lands outside it is fine.
-    assert not cli._inside_desk_checkout(Path("../private/priced.json"))
-    assert cli._inside_desk_checkout(Path(cli.__file__).parents[2] / "priced.json")
+    assert not inside_desk_checkout(Path("../private/priced.json"))
+    assert inside_desk_checkout(Path(cli.__file__).parents[2] / "priced.json")
 
 
 @pytest.mark.parametrize(

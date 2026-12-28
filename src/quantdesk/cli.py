@@ -14,6 +14,7 @@ import pandas as pd
 
 from quantdesk.data.bars import quality_report
 from quantdesk.data.binance import load_symbol, month_range, read_manifest, write_manifest
+from quantdesk.desk import commands as ledger_commands
 from quantdesk.lab import report
 from quantdesk.lab.experiment import run_study
 from quantdesk.lab.metrics import daily_returns
@@ -22,6 +23,7 @@ from quantdesk.lab.splits import DEV, HOLDOUT, HoldoutLock, HoldoutLockError, Pe
 from quantdesk.lab.stress import DEV_CRASHES, HOLDOUT_CRASHES
 from quantdesk.lab.trial_log import TrialLog, spec_hash, study_key
 from quantdesk.lab.variants import PRIMARY, VARIANTS
+from quantdesk.privacy import inside_desk_checkout
 from quantdesk.strategy.base import FLAT
 from quantdesk.strategy.trend import TrendFollowing, TrendSpec
 
@@ -641,6 +643,16 @@ LOOK_THROUGH_OLD_DAYS = 45
 LOOK_THROUGH_STALE_DAYS = 100
 
 
+def _read_portfolio(path: Path) -> Any:
+    """A holdings file as parsed JSON. A ledger (`.jsonl`) gives the holdings it adds up
+    to, so there is no second file to keep in step with it."""
+    if path.suffix == ".jsonl":
+        from quantdesk.desk.ledger import holdings, read, replay
+
+        return holdings(replay(read(path)))
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
 def _merge_look_through(raw: Any, extra: Any) -> dict[str, Any]:
     """The portfolio JSON with the look-through file's entries in place of its own.
 
@@ -711,12 +723,6 @@ def _price_live(
     return valuation.priced_portfolio(raw, v), valuation.format_valuation(v)
 
 
-def _inside_desk_checkout(path: Path) -> bool:
-    """True if `path` is in a copy of this public repository, where a file of real
-    holdings could be committed by mistake. Symlinks and `..` are resolved first."""
-    return any((d / "src" / "quantdesk" / "cli.py").is_file() for d in path.resolve().parents)
-
-
 _PRIVATE_OUT = "--out is inside the public repository; write it to the private one instead"
 
 
@@ -728,11 +734,11 @@ def cmd_value(args: argparse.Namespace) -> int:
     if out is not None and out.resolve() == Path(args.portfolio).resolve():
         sys.stderr.write("value: --out must not be the holdings file you keep by hand\n")
         return 2
-    if out is not None and _inside_desk_checkout(out):
+    if out is not None and inside_desk_checkout(out):
         sys.stderr.write(f"value: {_PRIVATE_OUT}\n")
         return 2
     try:
-        raw = json.loads(Path(args.portfolio).read_text(encoding="utf-8"))
+        raw = _read_portfolio(Path(args.portfolio))
         priced, table = _price_live(raw, args.max_age_days)
     except PricingError as e:
         sys.stderr.write(f"value: could not price the portfolio, nothing written: {e}\n")
@@ -781,7 +787,7 @@ def cmd_caps(args: argparse.Namespace) -> int:
     from quantdesk.pm.valuation import PricingError
 
     try:
-        raw = json.loads(Path(args.portfolio).read_text(encoding="utf-8"))
+        raw = _read_portfolio(Path(args.portfolio))
         if args.look_through is not None:
             extra = json.loads(Path(args.look_through).read_text(encoding="utf-8"))
             raw = _merge_look_through(raw, extra)
@@ -820,7 +826,7 @@ def cmd_lookthrough(args: argparse.Namespace) -> int:
     from quantdesk.pm.concentration import normalise_key
     from quantdesk.pm.factsheet import FactSheetError, download, funds_from_dict, parse, pdf_text
 
-    if _inside_desk_checkout(Path(args.out)):  # it names the funds held
+    if inside_desk_checkout(Path(args.out)):  # it names the funds held
         sys.stderr.write(f"lookthrough: {_PRIVATE_OUT}\n")
         return 2
     try:
@@ -920,7 +926,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     dr.set_defaults(func=cmd_donchian_run)
     cp = sub.add_parser("caps", help="concentration-cap report for a portfolio file (reports only)")
-    cp.add_argument("portfolio", help="portfolio JSON: holdings, cash, fund look-through")
+    cp.add_argument(
+        "portfolio", help="portfolio JSON (holdings, cash, fund look-through) or a ledger (.jsonl)"
+    )
     cp.add_argument("caps", help="cap settings JSON")
     cp.add_argument(
         "--monthly", type=_positive_float, default=None, help="monthly contribution (> 0)"
@@ -960,7 +968,7 @@ def main(argv: list[str] | None = None) -> int:
     va = sub.add_parser(
         "value", help="value a holdings file from share counts at the latest prices, in EUR"
     )
-    va.add_argument("portfolio", help="holdings JSON with shares per position, and cash")
+    va.add_argument("portfolio", help="holdings JSON (shares, cash) or a ledger (.jsonl)")
     va.add_argument(
         "--out",
         default=None,
@@ -988,6 +996,7 @@ def main(argv: list[str] | None = None) -> int:
         help="read this fund's fact sheet (PDF or text) from a local file instead",
     )
     lt.set_defaults(func=cmd_lookthrough)
+    ledger_commands.add_parser(sub)
     sg = sub.add_parser("signal", help="latest targets of the primary rule")
     sg.add_argument("--end", required=True, help="last complete month, YYYY-MM")
     sg.set_defaults(func=cmd_signal)

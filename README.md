@@ -164,6 +164,11 @@ A holdings file can list share counts instead of values: `quantdesk value holdin
 prices them in EUR (Yahoo prices, ECB rates, no key), and `quantdesk caps` then runs the
 cap report on today's prices (`--no-live` to use the file's values, dated).
 
+`quantdesk ledger` keeps the desk's record of positions, cash and trades: an append-only
+file of events, from which holdings, tax lots and gains are worked out. `value` and `caps`
+read it directly (see [docs/ledger.md](docs/ledger.md)). The real one lives outside this
+repository.
+
 `quantdesk brake-run` and `quantdesk donchian-run` are each study's single locked run on
 real data; they refuse to run a second time.
 
@@ -194,6 +199,8 @@ src/quantdesk/
   pm/         concentration caps per company, fund and sector, looking through
               funds; breach report, ways back under the cap, buy check;
               valuation of share counts at the latest prices in EUR
+  desk/       the ledger: positions, cash per pot, FIFO tax lots, corrections,
+              reconciliation against a broker snapshot
   lab/        metrics, deflated Sharpe, block bootstrap, crash replays, trial log,
               dev/holdout split and lock, CPCV and PBO, report writer
 native/       optional Rust kernels (PyO3 + maturin): core/ is pure Rust with its own
