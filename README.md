@@ -169,6 +169,11 @@ file of events, from which holdings, tax lots and gains are worked out. `value` 
 read it directly (see [docs/ledger.md](docs/ledger.md)). The real one lives outside this
 repository.
 
+`quantdesk tax` and `quantdesk sale` read the ledger and work out the German tax record of
+a year (loss pots, allowance, fund and coin rules) and what a planned sale would cost in
+spread, fee and tax, including how much could be sold with no extra tax (see
+[docs/tax.md](docs/tax.md)). Not tax advice.
+
 `quantdesk brake-run` and `quantdesk donchian-run` are each study's single locked run on
 real data; they refuse to run a second time.
 
@@ -200,7 +205,8 @@ src/quantdesk/
               funds; breach report, ways back under the cap, buy check;
               valuation of share counts at the latest prices in EUR
   desk/       the ledger: positions, cash per pot, FIFO tax lots, corrections,
-              reconciliation against a broker snapshot
+              reconciliation against a broker snapshot; the German tax record and
+              the cost of a planned sale
   lab/        metrics, deflated Sharpe, block bootstrap, crash replays, trial log,
               dev/holdout split and lock, CPCV and PBO, report writer
 native/       optional Rust kernels (PyO3 + maturin): core/ is pure Rust with its own

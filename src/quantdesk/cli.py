@@ -15,6 +15,7 @@ import pandas as pd
 from quantdesk.data.bars import quality_report
 from quantdesk.data.binance import load_symbol, month_range, read_manifest, write_manifest
 from quantdesk.desk import commands as ledger_commands
+from quantdesk.desk import tax_commands
 from quantdesk.lab import report
 from quantdesk.lab.experiment import run_study
 from quantdesk.lab.metrics import daily_returns
@@ -1006,6 +1007,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     lt.set_defaults(func=cmd_lookthrough)
     ledger_commands.add_parser(sub)
+    tax_commands.add_parsers(sub)
     sg = sub.add_parser("signal", help="latest targets of the primary rule")
     sg.add_argument("--end", required=True, help="last complete month, YYYY-MM")
     sg.set_defaults(func=cmd_signal)

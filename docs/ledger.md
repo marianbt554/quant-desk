@@ -19,7 +19,7 @@ events, so they cannot disagree with the history behind them.
 | `buy`, `sell` | a fill: shares, amount in EUR, fee, tax withheld |
 | `deposit`, `withdrawal` | money in from outside, money out |
 | `transfer` | cash between pots or accounts |
-| `income` | a dividend or interest, with tax withheld |
+| `income` | a dividend or interest, with German tax withheld (`tax`) and tax kept abroad (`foreign_tax`) |
 | `charge` | a fee or tax that belongs to no trade (negative for a refund) |
 | `split` | a share split |
 | `follow` | a company's stage (candidate, active, dropped) and thesis status |
@@ -161,8 +161,8 @@ check it with `ledger show`, and add the missing events again.
 
 ## What it does not do yet
 
-- **Tax.** It keeps what the tax record needs (lots, dates, gains, tax withheld) but does
-  not work out loss pots, the allowance or the flat-amount tax on funds.
+- **Tax.** It keeps what the tax record needs (lots, dates, gains, tax withheld). Loss
+  pots, the allowance and the advance amount on funds are worked out in [tax.md](tax.md).
 - **Moving shares between accounts**, or out. Shares can only arrive (`receive`) or be
   sold.
 - **The audit log** of proposals and approvals, which belongs to the approval flow.
