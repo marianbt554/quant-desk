@@ -332,6 +332,7 @@ def test_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     out = capsys.readouterr().out
     assert "| Zorbex | 100.0% | -83.0% | -52.4% | -30.2% | -34.9% |" in out
     assert "| Zorbex | 100.0% | -50.0% (-250) |" in out
+    assert "| -415 | Zorbex, 415 |" in out
     assert main(["stress", str(tmp_path / "p.json")]) == 0
     assert "falls 75%" in capsys.readouterr().out
     fund = {"symbol": "WIDE", "kind": "fund", "value": 500}
