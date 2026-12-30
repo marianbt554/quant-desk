@@ -781,10 +781,40 @@ def _entered_values_header(raw: dict[str, Any], today: date) -> str:
     return f"Values as entered in the file, {when}; not repriced (--no-live)."
 
 
+def _report_input(args: argparse.Namespace) -> tuple[dict[str, Any], list[str], list[str]]:
+    """The portfolio a report runs on, with look-through merged in and values filled in,
+    plus look-through warnings and source lines. Prints how it was valued.
+
+    A file with share counts is priced live unless --no-live says otherwise: after an
+    import it also holds the statement's values, and using those without saying so would
+    report on old prices as if they were today's."""
+    raw = _read_portfolio(Path(args.portfolio))
+    if args.look_through is not None:
+        extra = json.loads(Path(args.look_through).read_text(encoding="utf-8"))
+        raw = _merge_look_through(raw, extra)
+    today = date.fromisoformat(args.today) if args.today else date.today()
+    warnings, sources = _look_through_ages(raw, today)
+    has_shares = isinstance(raw, dict) and any(
+        isinstance(h, dict) and "shares" in h for h in raw.get("holdings", [])
+    )
+    if args.live or (has_shares and not args.no_live):
+        raw, priced = _price_live(raw, args.max_age_days, require_ticker=True)
+        sys.stdout.write(priced + "\n")
+    elif has_shares:
+        sys.stdout.write(_entered_values_header(raw, today) + "\n")
+    return raw, warnings, sources
+
+
+def _write_report(body: str, warnings: list[str], sources: list[str]) -> None:
+    if warnings:
+        sys.stdout.write("".join(f"WARNING: {w}\n" for w in warnings) + "\n")
+    sys.stdout.write(body)
+    if sources:
+        sys.stdout.write("\nLook-through used:\n" + "\n".join(sources) + "\n")
+
+
 def cmd_caps(args: argparse.Namespace) -> int:
     """Print the concentration-cap report. Reads local JSON files, writes nothing."""
-    from datetime import date
-
     from quantdesk.pm.concentration import (
         assess,
         format_report,
@@ -794,23 +824,7 @@ def cmd_caps(args: argparse.Namespace) -> int:
     from quantdesk.pm.valuation import PricingError
 
     try:
-        raw = _read_portfolio(Path(args.portfolio))
-        if args.look_through is not None:
-            extra = json.loads(Path(args.look_through).read_text(encoding="utf-8"))
-            raw = _merge_look_through(raw, extra)
-        today = date.fromisoformat(args.today) if args.today else date.today()
-        warnings, sources = _look_through_ages(raw, today)
-        has_shares = isinstance(raw, dict) and any(
-            isinstance(h, dict) and "shares" in h for h in raw.get("holdings", [])
-        )
-        # A file with share counts is priced live unless --no-live says otherwise: after
-        # an import it also holds the statement's values, and using those without saying
-        # so would report on old prices as if they were today's.
-        if args.live or (has_shares and not args.no_live):
-            raw, priced = _price_live(raw, args.max_age_days, require_ticker=True)
-            sys.stdout.write(priced + "\n")
-        elif has_shares:
-            sys.stdout.write(_entered_values_header(raw, today) + "\n")
+        raw, warnings, sources = _report_input(args)
         portfolio = portfolio_from_dict(raw)
         policy = policy_from_dict(json.loads(Path(args.caps).read_text(encoding="utf-8")))
         report = assess(portfolio, policy, via=args.via)
@@ -820,11 +834,41 @@ def cmd_caps(args: argparse.Namespace) -> int:
     except (ValueError, KeyError, TypeError, AttributeError) as e:
         sys.stderr.write(f"caps: invalid input: {e}\n")
         return 2
-    if warnings:
-        sys.stdout.write("".join(f"WARNING: {w}\n" for w in warnings) + "\n")
-    sys.stdout.write(format_report(report, args.monthly))
-    if sources:
-        sys.stdout.write("\nLook-through used:\n" + "\n".join(sources) + "\n")
+    _write_report(format_report(report, args.monthly), warnings, sources)
+    return 0
+
+
+def cmd_stress(args: argparse.Namespace) -> int:
+    """Print the stress-test report. Reads local JSON files, writes nothing."""
+    from quantdesk.pm.concentration import normalise_key, portfolio_from_dict
+    from quantdesk.pm.stress import Settings, format_stress, settings_from_dict, stress
+    from quantdesk.pm.valuation import PricingError
+
+    try:
+        settings = Settings()
+        if args.settings is not None:
+            text = Path(args.settings).read_text(encoding="utf-8")
+            settings = settings_from_dict(json.loads(text))
+        raw, warnings, sources = _report_input(args)
+        report = stress(portfolio_from_dict(raw), settings)
+        labels = {normalise_key(h["symbol"]): h["name"] for h in raw["holdings"] if h.get("name")}
+    except PricingError as e:
+        sys.stderr.write(f"stress: could not price the portfolio, so no report: {e}\n")
+        return 3
+    except (ValueError, KeyError, TypeError, AttributeError, OSError) as e:
+        sys.stderr.write(f"stress: invalid input: {e}\n")
+        return 2
+    _write_report(format_stress(report, labels), warnings, sources)
+    return 0
+
+
+def cmd_stress_data(args: argparse.Namespace) -> int:
+    """Measure the crash moves again from the public sources and write the data file."""
+    from quantdesk.data.crash_moves import build
+
+    out = ROOT / "src" / "quantdesk" / "pm" / "crash_moves.json"
+    out.write_text(json.dumps(build(ROOT), indent=2) + "\n", encoding="utf-8")
+    sys.stdout.write(f"Wrote {out}; `git diff` shows what changed\n")
     return 0
 
 
@@ -884,6 +928,38 @@ def _positive_float(text: str) -> float:
     return v
 
 
+_PORTFOLIO_HELP = "portfolio JSON (holdings, cash, fund look-through) or a ledger (.jsonl)"
+
+
+def _add_report_options(cp: argparse.ArgumentParser) -> None:
+    """Options of every report on the holdings: look-through file and how to value them."""
+    cp.add_argument(
+        "--look-through",
+        default=None,
+        help="JSON file of fund look-through entries (from `lookthrough`); replaces the "
+        "portfolio file's entries for the same funds",
+    )
+    cp.add_argument("--today", default=None, help=argparse.SUPPRESS)
+    live = cp.add_mutually_exclusive_group()
+    live.add_argument(
+        "--live",
+        action="store_true",
+        help="value holdings at the latest prices (Yahoo, ECB FX) first; the default "
+        "when any holding gives shares",
+    )
+    live.add_argument(
+        "--no-live",
+        action="store_true",
+        help="use the values in the file as they are, and say how old they are",
+    )
+    cp.add_argument(
+        "--max-age-days",
+        type=_non_negative_int,
+        default=5,
+        help="flag prices and FX rates older than this many days (default 5)",
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="quantdesk", description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -936,9 +1012,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     dr.set_defaults(func=cmd_donchian_run)
     cp = sub.add_parser("caps", help="concentration-cap report for a portfolio file (reports only)")
-    cp.add_argument(
-        "portfolio", help="portfolio JSON (holdings, cash, fund look-through) or a ledger (.jsonl)"
-    )
+    cp.add_argument("portfolio", help=_PORTFOLIO_HELP)
     cp.add_argument("caps", help="cap settings JSON")
     cp.add_argument(
         "--monthly", type=_positive_float, default=None, help="monthly contribution (> 0)"
@@ -949,32 +1023,20 @@ def main(argv: list[str] | None = None) -> int:
         help="a held fund with look-through that new money goes into; adds the new cash "
         "needed that way, counting what the fund holds of each breach",
     )
-    cp.add_argument(
-        "--look-through",
-        default=None,
-        help="JSON file of fund look-through entries (from `lookthrough`); replaces the "
-        "portfolio file's entries for the same funds",
-    )
-    cp.add_argument("--today", default=None, help=argparse.SUPPRESS)
-    live = cp.add_mutually_exclusive_group()
-    live.add_argument(
-        "--live",
-        action="store_true",
-        help="value holdings at the latest prices (Yahoo, ECB FX) first; the default "
-        "when any holding gives shares",
-    )
-    live.add_argument(
-        "--no-live",
-        action="store_true",
-        help="use the values in the file as they are, and say how old they are",
-    )
-    cp.add_argument(
-        "--max-age-days",
-        type=_non_negative_int,
-        default=5,
-        help="flag prices and FX rates older than this many days (default 5)",
-    )
+    _add_report_options(cp)
     cp.set_defaults(func=cmd_caps)
+    st = sub.add_parser(
+        "stress", help="what the holdings would lose in past crashes, or if one name fell"
+    )
+    st.add_argument("portfolio", help=_PORTFOLIO_HELP)
+    st.add_argument(
+        "settings", nargs="?", default=None, help="stress settings JSON (see docs/stress.md)"
+    )
+    _add_report_options(st)
+    st.set_defaults(func=cmd_stress)
+    sub.add_parser(
+        "stress-data", help="measure the crash moves again from the public sources"
+    ).set_defaults(func=cmd_stress_data)
     va = sub.add_parser(
         "value", help="value a holdings file from share counts at the latest prices, in EUR"
     )

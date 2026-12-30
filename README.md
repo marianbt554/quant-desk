@@ -174,6 +174,10 @@ a year (loss pots, allowance, fund and coin rules) and what a planned sale would
 spread, fee and tax, including how much could be sold with no extra tax (see
 [docs/tax.md](docs/tax.md)). Not tax advice.
 
+`quantdesk stress portfolio.json [stress.json]` shows what the holdings would lose if the
+crashes of 2000, 2008, 2020 or 2022 happened again, or if one company alone fell by 30, 50
+or 75%, looking through funds (see [docs/stress.md](docs/stress.md)). It only reports.
+
 `quantdesk brake-run` and `quantdesk donchian-run` are each study's single locked run on
 real data; they refuse to run a second time.
 
@@ -203,7 +207,8 @@ src/quantdesk/
               month-end simulator with German fund tax for the ETF study
   pm/         concentration caps per company, fund and sector, looking through
               funds; breach report, ways back under the cap, buy check;
-              valuation of share counts at the latest prices in EUR
+              valuation of share counts at the latest prices in EUR;
+              stress tests against four past crashes and single-name falls
   desk/       the ledger: positions, cash per pot, FIFO tax lots, corrections,
               reconciliation against a broker snapshot; the German tax record and
               the cost of a planned sale
