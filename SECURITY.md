@@ -23,6 +23,8 @@ None of the code in this repo needs a secret: it reads public market data only.
   default permissions are read-only, and only the research workflows can write, to commit
   their own results. Pull requests from forks get no secrets.
 - **Dependabot** keeps the pinned actions and Python dependencies up to date.
+  Its runs get no Actions secrets, so the private-names check (`private-terms.yml`) is
+  skipped on them; the daily run of that check covers its branches.
 
 ## If a secret leaks
 

@@ -7,6 +7,10 @@
 # secret on text a stranger controls: pass/fail and hit locations are public, so it
 # would let anyone test guesses at the terms. Fork pull requests get no secrets and
 # skip; everything else fails while the secret is missing.
+#
+# Runs started by Dependabot get no Actions secrets either, so the job is skipped there
+# and shows as "Skipped", not as a pass. The daily run has the secret and scans every
+# branch, Dependabot's included.
 name: private-terms
 
 on:
@@ -28,6 +32,11 @@ concurrency:
 
 jobs:
   scan:
+    # The run's actor, not the PR's author: GitHub withholds secrets by actor, and a
+    # commit a person pushes to a Dependabot branch must still be scanned.
+    if: >-
+      !(github.actor == 'dependabot[bot]' &&
+      (github.event_name == 'push' || github.event_name == 'pull_request'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
